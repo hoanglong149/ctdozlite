@@ -228,7 +228,14 @@ mod tests {
             )
         );
         assert_eq!(
-            resolve(&[], cwd, Path::new("/bin/ctdozlite"), Some(Path::new("/Users/fixture")), true).unwrap(),
+            resolve(
+                &[],
+                cwd,
+                Path::new("/bin/ctdozlite"),
+                Some(Path::new("/Users/fixture")),
+                true
+            )
+            .unwrap(),
             (
                 PathBuf::from("/Users/fixture/Library/Application Support/ctdozlite"),
                 true
@@ -270,7 +277,9 @@ mod tests {
             )
             .unwrap(),
             (
-                PathBuf::from("/Users/fixture/Library/Application Support/ctdozlite/profiles/acc_2"),
+                PathBuf::from(
+                    "/Users/fixture/Library/Application Support/ctdozlite/profiles/acc_2"
+                ),
                 true
             )
         );

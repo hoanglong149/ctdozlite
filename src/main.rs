@@ -11,9 +11,10 @@
 use anyhow::Result;
 use session::Session;
 pub use zalo_rust::{
-    account_manager, agent, api_mcp, auth, audio, call, chat, clock, crypto, data_dir, endpoints, feed,
-    gui, history_sync, llm, logger, login, media, media_resources, message_model, param_cipher,
-    qr, reactions, scheduler, session, socket, store, tg_bridge, tui, ui, unread, updater, voip_log,
+    account_manager, agent, api_mcp, audio, auth, call, chat, clock, crypto, data_dir, endpoints,
+    feed, gui, history_sync, llm, logger, login, media, media_resources, message_model,
+    param_cipher, qr, reactions, scheduler, session, socket, store, tg_bridge, tui, ui, unread,
+    updater, voip_log,
 };
 
 pub const POLL_SECS: u64 = 4;
@@ -109,10 +110,18 @@ async fn main() -> Result<()> {
                 let set_key = std::fs::read_to_string("app_settings.json")
                     .ok()
                     .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                    .and_then(|v| v.get("llm_api_key").and_then(|k| k.as_str()).map(str::to_string))
+                    .and_then(|v| {
+                        v.get("llm_api_key")
+                            .and_then(|k| k.as_str())
+                            .map(str::to_string)
+                    })
                     .unwrap_or_default();
                 let (key, src) = auth::resolve_key(&set_key);
-                println!("LLM key: {} ({})", auth::mask(&key), auth::describe_source(src));
+                println!(
+                    "LLM key: {} ({})",
+                    auth::mask(&key),
+                    auth::describe_source(src)
+                );
                 return Ok(());
             }
             "set" => {
@@ -363,15 +372,15 @@ async fn main() -> Result<()> {
     // 1. Initial server info check for TUI mode (skipped offline).
     if !offline_mode {
         if let Ok(resp) = login::get_server_info(&s).await {
-        if let Some(d) = resp.get("data") {
-            s.apply_server_info(d);
-        }
-        if dev_mode {
-            println!(
-                "✓ getServerInfo: chat {} • convers {}",
-                s.domains.chat, s.domains.conversation
-            );
-        }
+            if let Some(d) = resp.get("data") {
+                s.apply_server_info(d);
+            }
+            if dev_mode {
+                println!(
+                    "✓ getServerInfo: chat {} • convers {}",
+                    s.domains.chat, s.domains.conversation
+                );
+            }
         }
     }
 

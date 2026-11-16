@@ -1200,10 +1200,13 @@ impl MessageIdentityIndex {
             ];
             for want in targets.iter().flatten() {
                 for (idx, m) in messages.iter().enumerate() {
-                    let same_server = wire_identity(m.wire_ref.server_id.as_ref()).as_deref() == Some(want.as_str());
-                    let same_cli = wire_identity(m.wire_ref.client_id.as_ref()).as_deref() == Some(want.as_str());
+                    let same_server = wire_identity(m.wire_ref.server_id.as_ref()).as_deref()
+                        == Some(want.as_str());
+                    let same_cli = wire_identity(m.wire_ref.client_id.as_ref()).as_deref()
+                        == Some(want.as_str());
                     let same_id = !m.id.is_empty() && m.id == *want;
-                    if (same_server || same_cli || same_id) && m.is_outgoing == incoming.is_outgoing {
+                    if (same_server || same_cli || same_id) && m.is_outgoing == incoming.is_outgoing
+                    {
                         return Some(idx);
                     }
                 }
@@ -6273,8 +6276,8 @@ pub fn is_zalo_photo_cdn_url(url: &str) -> bool {
     }
     // Direct image file extensions anywhere (kể cả jxl/heic/avif Zalo dùng, #118)
     if [
-        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".ico", ".jfif", ".tif", ".tiff",
-        ".tga", ".qoi", ".jxl", ".heic", ".heif", ".avif", ".svg",
+        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".ico", ".jfif", ".tif", ".tiff", ".tga",
+        ".qoi", ".jxl", ".heic", ".heif", ".avif", ".svg",
     ]
     .iter()
     .any(|ext| path_part.ends_with(ext))
@@ -6431,15 +6434,20 @@ fn extract_link_info(
             // href là chính, nhưng nhiều payload ảnh/video chỉ có normalUrl/hdUrl/oriUrl/url/videoUrl
             // hoặc mỗi thumb (#118) — fallback theo thứ tự để không mất URL.
             let href = [
-                "href", "normalUrl", "hdUrl", "oriUrl", "url", "videoUrl", "playUrl", "thumb",
+                "href",
+                "normalUrl",
+                "hdUrl",
+                "oriUrl",
+                "url",
+                "videoUrl",
+                "playUrl",
+                "thumb",
                 "hd",
             ]
             .iter()
             .filter_map(|k| o.get(*k).and_then(Value::as_str))
             .map(str::trim)
-            .find(|h| {
-                !h.is_empty() && (h.starts_with("http://") || h.starts_with("https://"))
-            })
+            .find(|h| !h.is_empty() && (h.starts_with("http://") || h.starts_with("https://")))
             .map(str::to_string);
             let Some(url) = href else {
                 return (None, None, None, None, None);
@@ -6662,9 +6670,9 @@ fn parse_chat_message(it: &Value) -> Option<ChatMessage> {
         if link_thumb.is_none() {
             link_thumb = link_url.clone();
         }
-        let is_raw_token_title = link_title.as_deref().is_some_and(|t| {
-            t.len() > 20 && !t.contains(' ') && !t.contains('.')
-        });
+        let is_raw_token_title = link_title
+            .as_deref()
+            .is_some_and(|t| t.len() > 20 && !t.contains(' ') && !t.contains('.'));
         if link_title.is_none() || is_raw_token_title {
             link_title = Some("Video".to_string());
         }
@@ -6826,9 +6834,7 @@ fn parse_chat_message(it: &Value) -> Option<ChatMessage> {
         ["msgId", "cliMsgId", "globalMsgId", "lastMsgId", "id"]
             .iter()
             .find_map(|key| wire_identity(it.get(*key)))
-            .filter(|id| {
-                Some(id) != undo_server_id.as_ref() && Some(id) != undo_client_id.as_ref()
-            })
+            .filter(|id| Some(id) != undo_server_id.as_ref() && Some(id) != undo_client_id.as_ref())
             .unwrap_or_else(|| {
                 format!(
                     "undo_{}_{}",
@@ -9219,7 +9225,8 @@ pub fn send_sync_v2_request_with_queries(
     let sync_data_clone = sync_data.clone();
     let sync_id_str = sync_id.to_string();
     tokio::spawn(async move {
-        if let Ok(resp) = request_phone_sync_v2_http(&s_clone, &sync_id_str, &sync_data_clone).await {
+        if let Ok(resp) = request_phone_sync_v2_http(&s_clone, &sync_id_str, &sync_data_clone).await
+        {
             crate::logger::log_sync(&format!("12888 http request-sync: {resp:?}"));
         }
     });
@@ -9676,11 +9683,7 @@ pub async fn leave_group(s: &Session, grid: &str, silent: bool) -> Result<Value>
         "language": "vi"
     });
     let params = s.encoded_params(&body)?;
-    let url = format!(
-        "{}/api/group/leave?{}",
-        s.domains.group,
-        s.common_params()
-    );
+    let url = format!("{}/api/group/leave?{}", s.domains.group, s.common_params());
     let resp = s.post_form(&url, format!("params={params}")).await?;
     let resp = s.maybe_decrypt(resp, s.session_key_bytes()).await;
     if let Some(code) = resp.get("error_code").and_then(Value::as_i64) {
@@ -9718,9 +9721,13 @@ mod tests {
 
     #[test]
     fn media_group_layout_ignores_standalone_photos() {
-        let single = json!({ "params": "{\"width\":800,\"is_group_layout\":0,\"group_layout_id\":\"9\"}" });
+        let single =
+            json!({ "params": "{\"width\":800,\"is_group_layout\":0,\"group_layout_id\":\"9\"}" });
         assert_eq!(MediaGroupLayout::from_content(&single), None);
-        assert_eq!(MediaGroupLayout::from_content(&json!({ "href": "x" })), None);
+        assert_eq!(
+            MediaGroupLayout::from_content(&json!({ "href": "x" })),
+            None
+        );
         assert_eq!(MediaGroupLayout::from_content(&json!("plain text")), None);
     }
 
@@ -9735,7 +9742,10 @@ mod tests {
         assert_eq!(params["totalItemInGroup"], json!(3));
         let ext: Value = serde_json::from_str(params["extMsgProp"].as_str().expect("string"))
             .expect("extMsgProp is JSON");
-        assert_eq!(ext, json!({ "groupMediaMsg": { "groupLayoutId": "1731100000000" } }));
+        assert_eq!(
+            ext,
+            json!({ "groupMediaMsg": { "groupLayoutId": "1731100000000" } })
+        );
         assert_eq!(params["photoId"], json!(42));
     }
 
@@ -9884,11 +9894,26 @@ mod tests {
             ..Default::default()
         };
         merge_thread_into(&mut target, incoming, true);
-        assert_eq!(target.messages.len(), 1, "undo phai merge vao tin goc, khong tao tin moi");
+        assert_eq!(
+            target.messages.len(),
+            1,
+            "undo phai merge vao tin goc, khong tao tin moi"
+        );
         let m = &target.messages[0];
-        assert!(m.text.starts_with("[Đã thu hồi]"), "thieu nhan thu hoi: {}", m.text);
-        assert!(m.text.contains("Anh dep ne"), "mat noi dung goc: {}", m.text);
-        assert_eq!(m.link_url.as_deref(), Some("https://res-zalo.zadn.vn/photo.jpg"));
+        assert!(
+            m.text.starts_with("[Đã thu hồi]"),
+            "thieu nhan thu hoi: {}",
+            m.text
+        );
+        assert!(
+            m.text.contains("Anh dep ne"),
+            "mat noi dung goc: {}",
+            m.text
+        );
+        assert_eq!(
+            m.link_url.as_deref(),
+            Some("https://res-zalo.zadn.vn/photo.jpg")
+        );
     }
 
     fn extract_typing_and_seen_controls_parses_events() {

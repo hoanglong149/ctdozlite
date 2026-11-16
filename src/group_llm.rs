@@ -137,8 +137,7 @@ pub fn build_group_context(
             });
         }
         // Tin khớp: duyệt từ mới nhất về cũ, mỗi keyword tối đa 10 tin.
-        let mut per_kw: std::collections::HashMap<String, usize> =
-            std::collections::HashMap::new();
+        let mut per_kw: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         for (_, _, sender, text, time) in with_ts.iter().rev() {
             if tracked.len() >= 30 {
                 break;
@@ -244,7 +243,10 @@ mod tests {
             .map(|m| m.text.clone())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(!all.contains("evil.example"), "attachment URL leaked without consent");
+        assert!(
+            !all.contains("evil.example"),
+            "attachment URL leaked without consent"
+        );
         // with consent → descriptor present
         store
             .thread_kv_set("g1", crate::thread_script::PRIVACY_KEY, "true")
@@ -256,7 +258,10 @@ mod tests {
             .map(|m| m.text.clone())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(all2.contains("evil.example"), "attachment missing despite consent");
+        assert!(
+            all2.contains("evil.example"),
+            "attachment missing despite consent"
+        );
     }
 
     #[test]
@@ -310,7 +315,15 @@ mod tests {
     fn stub_provider_reports_not_configured() {
         let ctx = GroupContext::default();
         let p = StubProvider;
-        assert!(p.summarize(&ctx).unwrap_err().to_string().contains("chưa cấu hình"));
-        assert!(p.ask(&ctx, "gì hot?").unwrap_err().to_string().contains("chưa cấu hình"));
+        assert!(p
+            .summarize(&ctx)
+            .unwrap_err()
+            .to_string()
+            .contains("chưa cấu hình"));
+        assert!(p
+            .ask(&ctx, "gì hot?")
+            .unwrap_err()
+            .to_string()
+            .contains("chưa cấu hình"));
     }
 }

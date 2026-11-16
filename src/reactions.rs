@@ -727,7 +727,11 @@ fn init_message_base(
             attributed = attributed.saturating_add(*cnt);
             attributed_live_used = attributed_live_used.saturating_add(live_for_sender.min(*cnt));
             if rem > 0 {
-                *by_sender.entry(sender.clone()).or_default().entry(kind).or_default() += rem;
+                *by_sender
+                    .entry(sender.clone())
+                    .or_default()
+                    .entry(kind)
+                    .or_default() += rem;
             }
         }
         let remaining_live = initial_live_totals
@@ -735,7 +739,10 @@ fn init_message_base(
             .copied()
             .unwrap_or(0)
             .saturating_sub(attributed_live_used);
-        let unattributed = s.count.saturating_sub(attributed).saturating_sub(remaining_live);
+        let unattributed = s
+            .count
+            .saturating_sub(attributed)
+            .saturating_sub(remaining_live);
         if unattributed > 0 {
             *by_sender
                 .entry(String::new())
@@ -835,10 +842,9 @@ impl ReactionInbox {
             };
             let before = total_count(&msg.reaction_summaries);
             let (totals, per_sender, cleared_senders) = effective_counts(&self.events[&key]);
-            let base = self
-                .bases
-                .entry(key.clone())
-                .or_insert_with(|| init_message_base(&msg.reaction_summaries, &totals, &per_sender));
+            let base = self.bases.entry(key.clone()).or_insert_with(|| {
+                init_message_base(&msg.reaction_summaries, &totals, &per_sender)
+            });
             apply_cleared_senders_to_base(base, &cleared_senders);
             let mut summaries: Vec<ReactionSummary> = Vec::new();
             let mut kinds: std::collections::BTreeSet<i32> = totals.keys().copied().collect();
@@ -1021,7 +1027,10 @@ mod tests {
         assert_eq!(events.len(), 3);
         let mut inbox = ReactionInbox::default();
         assert_eq!(inbox.record_new(&events).len(), 3);
-        assert!(inbox.record_new(&events).is_empty(), "replay must accept none");
+        assert!(
+            inbox.record_new(&events).is_empty(),
+            "replay must accept none"
+        );
         // Same message + same sender + same ts/type but no event ids: one identity
         // (needs a target message id — id-less events have no key by design).
         let no_id = ReactionEvent {
@@ -1156,15 +1165,39 @@ mod tests {
     fn unread_gate_skips_own_removal_and_historical() {
         // Documents the reaction-unread counting gate: peer adds count;
         // own reactions, removals (r_type == -1) and historical replays never do.
-        let mine = ReactionEvent { sender_id: "me".into(), r_type: 5, historical: false, ..Default::default() };
-        let removal = ReactionEvent { sender_id: "peer".into(), r_type: -1, historical: false, ..Default::default() };
-        let replay = ReactionEvent { sender_id: "peer".into(), r_type: 5, historical: true, ..Default::default() };
-        let peer_add = ReactionEvent { sender_id: "peer".into(), r_type: 5, historical: false, ..Default::default() };
+        let mine = ReactionEvent {
+            sender_id: "me".into(),
+            r_type: 5,
+            historical: false,
+            ..Default::default()
+        };
+        let removal = ReactionEvent {
+            sender_id: "peer".into(),
+            r_type: -1,
+            historical: false,
+            ..Default::default()
+        };
+        let replay = ReactionEvent {
+            sender_id: "peer".into(),
+            r_type: 5,
+            historical: true,
+            ..Default::default()
+        };
+        let peer_add = ReactionEvent {
+            sender_id: "peer".into(),
+            r_type: 5,
+            historical: false,
+            ..Default::default()
+        };
         for ev in [&mine, &removal, &replay] {
             let gated = !(ev.r_type < 0 || ev.historical)
                 && !ev.sender_id.is_empty()
                 && ev.sender_id != "me";
-            assert!(!gated, "must skip r_type={} hist={}", ev.r_type, ev.historical);
+            assert!(
+                !gated,
+                "must skip r_type={} hist={}",
+                ev.r_type, ev.historical
+            );
         }
         let gated = !(peer_add.r_type < 0 || peer_add.historical)
             && !peer_add.sender_id.is_empty()
@@ -1221,7 +1254,10 @@ mod tests {
             ts: 2000,
             ..Default::default()
         };
-        inbox.ingest(std::slice::from_ref(&clear_ev), std::slice::from_mut(&mut msg));
+        inbox.ingest(
+            std::slice::from_ref(&clear_ev),
+            std::slice::from_mut(&mut msg),
+        );
         assert_eq!(
             total_count(&msg.reaction_summaries),
             2,

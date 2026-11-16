@@ -47,7 +47,6 @@ pub fn set_mic_level_from_peak(peak: f32) {
     MIC_LEVEL_PERMILLE.store((peak.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
 }
 
-
 /// Whether remote peer audio is currently above the speaking threshold.
 pub fn is_remote_speaking() -> bool {
     REMOTE_AUDIO_ACTIVE.load(Ordering::Relaxed)

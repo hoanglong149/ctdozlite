@@ -200,9 +200,7 @@ async fn listen(account: AccountProfile, sink: ActivitySink) {
             continue;
         }
 
-        let has_new_thread = touched
-            .iter()
-            .any(|t| !known.iter().any(|k| k.id == t.id));
+        let has_new_thread = touched.iter().any(|t| !known.iter().any(|k| k.id == t.id));
         if has_new_thread {
             // Best effort: on timeout the placeholder name ("Người dùng <id>") is kept.
             let _ = tokio::time::timeout(
@@ -414,8 +412,7 @@ mod tests {
             }]
         );
         assert!(
-            collect_activity(&account("1001"), &touched, true, STARTED_MS, &mut notified)
-                .is_none()
+            collect_activity(&account("1001"), &touched, true, STARTED_MS, &mut notified).is_none()
         );
     }
 
@@ -479,7 +476,12 @@ mod tests {
         let stale = vec![thread(
             "thread-1",
             false,
-            vec![message("msg-0003", "a", false, STARTED_MS - 10 * FRESH_SLACK_MS)],
+            vec![message(
+                "msg-0003",
+                "a",
+                false,
+                STARTED_MS - 10 * FRESH_SLACK_MS,
+            )],
         )];
         assert!(collect_activity(
             &account("1001"),

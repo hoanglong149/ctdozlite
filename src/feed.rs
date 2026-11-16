@@ -549,7 +549,13 @@ impl crate::session::Session {
                 let my_ts_ms = my_profile_opt
                     .as_ref()
                     .and_then(|p| p.last_action_time)
-                    .map(|t| if t < 100_000_000_000 { (t * 1000) as i64 } else { t as i64 })
+                    .map(|t| {
+                        if t < 100_000_000_000 {
+                            (t * 1000) as i64
+                        } else {
+                            t as i64
+                        }
+                    })
                     .unwrap_or(now_ms);
                 let feed_id = format!("my_album_{my_uid}");
                 seen_feed_ids.insert(feed_id.clone());
@@ -686,7 +692,13 @@ impl crate::session::Session {
                 if let Some(prof) = profile_map.get(uid) {
                     let ts = prof
                         .last_action_time
-                        .map(|t| if t < 100_000_000_000 { (t * 1000) as i64 } else { t as i64 })
+                        .map(|t| {
+                            if t < 100_000_000_000 {
+                                (t * 1000) as i64
+                            } else {
+                                t as i64
+                            }
+                        })
                         .unwrap_or(now_ms - 1_000);
                     (
                         prof.display_name.clone(),
@@ -749,7 +761,13 @@ impl crate::session::Session {
 
             let ts_ms = prof
                 .last_action_time
-                .map(|t| if t < 100_000_000_000 { (t * 1000) as i64 } else { t as i64 })
+                .map(|t| {
+                    if t < 100_000_000_000 {
+                        (t * 1000) as i64
+                    } else {
+                        t as i64
+                    }
+                })
                 .unwrap_or(0);
             let date_str = if ts_ms > 0 {
                 format_vn_timestamp_ms(ts_ms)
@@ -818,7 +836,9 @@ struct RealtimeFeedStat {
     is_liked: Option<bool>,
 }
 
-fn load_realtime_like_comment_map(conn: &rusqlite::Connection) -> HashMap<String, RealtimeFeedStat> {
+fn load_realtime_like_comment_map(
+    conn: &rusqlite::Connection,
+) -> HashMap<String, RealtimeFeedStat> {
     let mut map = HashMap::new();
     let exists: bool = conn
         .query_row(
@@ -833,9 +853,9 @@ fn load_realtime_like_comment_map(conn: &rusqlite::Connection) -> HashMap<String
         return map;
     }
 
-    if let Ok(mut stmt) = conn.prepare(
-        "SELECT fid, tot, is_like, tot_cmt FROM table_feed_real_time_like_comment",
-    ) {
+    if let Ok(mut stmt) =
+        conn.prepare("SELECT fid, tot, is_like, tot_cmt FROM table_feed_real_time_like_comment")
+    {
         if let Ok(rows) = stmt.query_map([], |row| {
             let fid: String = row.get(0)?;
             let tot: i64 = row.get(1).unwrap_or(-1);
@@ -1196,7 +1216,11 @@ mod tests {
         assert_eq!(pkt[13], 6); // SUBCMD_GET_FEED = 6
 
         let user_payload = packet::build_user_timeline_payload(257404931, 0);
-        assert_eq!(user_payload.len(), 18, "Payload mw0.c.k phải chuẩn 18 bytes");
+        assert_eq!(
+            user_payload.len(),
+            18,
+            "Payload mw0.c.k phải chuẩn 18 bytes"
+        );
 
         let prof_val = json!({
             "displayName": "Nguyễn Thành",
@@ -1221,11 +1245,7 @@ mod tests {
         let db_path = "test_lab/databases/zalo";
         if std::path::Path::new(db_path).exists() {
             let feeds = load_real_timeline_from_sqlite(db_path, "257404931").unwrap();
-            assert_eq!(
-                feeds.len(),
-                2,
-                "Phải nạp được đúng 2 bài viết thật của Đtc"
-            );
+            assert_eq!(feeds.len(), 2, "Phải nạp được đúng 2 bài viết thật của Đtc");
             assert!(
                 feeds[0].timestamp_ms >= feeds[1].timestamp_ms,
                 "Bài mới hơn phải xếp trước"

@@ -490,7 +490,10 @@ fn run_dialog_command(prog: &str, args: &[&str]) -> Option<Vec<PathBuf>> {
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            crate::logger::log_error("gui::file_dialog", &format!("{prog}: {e} (permission denied)"));
+            crate::logger::log_error(
+                "gui::file_dialog",
+                &format!("{prog}: {e} (permission denied)"),
+            );
             None
         }
         Err(e) => {
@@ -755,10 +758,22 @@ mod tests {
     #[test]
     fn dialog_cancel_is_not_a_failure() {
         assert!(!dialog_failed_to_open(Some(1), ""));
-        assert!(!dialog_failed_to_open(Some(1), "Gtk-WARNING: mapped without a transient parent"));
-        assert!(dialog_failed_to_open(Some(1), "(zenity:42): Gtk-WARNING **: cannot open display: :0"));
-        assert!(dialog_failed_to_open(Some(1), "(zenity:42): Gtk-WARNING **: Failed to open display"));
-        assert!(dialog_failed_to_open(Some(1), "kdialog: could not connect to display"));
+        assert!(!dialog_failed_to_open(
+            Some(1),
+            "Gtk-WARNING: mapped without a transient parent"
+        ));
+        assert!(dialog_failed_to_open(
+            Some(1),
+            "(zenity:42): Gtk-WARNING **: cannot open display: :0"
+        ));
+        assert!(dialog_failed_to_open(
+            Some(1),
+            "(zenity:42): Gtk-WARNING **: Failed to open display"
+        ));
+        assert!(dialog_failed_to_open(
+            Some(1),
+            "kdialog: could not connect to display"
+        ));
         assert!(dialog_failed_to_open(Some(255), ""));
         assert!(dialog_failed_to_open(None, ""));
     }
@@ -803,7 +818,8 @@ mod tests {
 
     #[test]
     fn picker_cancel_in_zenity_does_not_open_kdialog() {
-        let (picked, calls) = pick_with_fakes(Some(Vec::new()), Some(vec![PathBuf::from("/k.png")]));
+        let (picked, calls) =
+            pick_with_fakes(Some(Vec::new()), Some(vec![PathBuf::from("/k.png")]));
         assert!(picked.is_empty());
         assert_eq!(calls, vec!["zenity"]);
     }
@@ -889,7 +905,11 @@ mod tests {
 
     #[test]
     fn album_needs_two_still_photos() {
-        let one = vec![PathBuf::from("a.jpg"), PathBuf::from("b.pdf"), PathBuf::from("c.gif")];
+        let one = vec![
+            PathBuf::from("a.jpg"),
+            PathBuf::from("b.pdf"),
+            PathBuf::from("c.gif"),
+        ];
         assert_eq!(plan_album_slots(&one), vec![None, None, None]);
         assert!(plan_album_slots(&[]).is_empty());
     }

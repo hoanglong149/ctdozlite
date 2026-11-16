@@ -5,6 +5,9 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Added (Tính năng mới)
+- **Chủ đề giao diện Yahoo! Messenger (`src/gui/theme.rs`, `src/gui/modals.rs`):** Thêm chế độ `yahoo` cạnh Sáng / Tối / Hệ thống trong **Cài đặt → Giao diện**. Bảng màu YM! cổ điển (cửa sổ kem tím `#F6F1FB`, chữ `#242027`, tím `#6A35B2`, hàng chọn `#CFE4FF`, bong bóng gửi `#CFE4FF` / nhận `#F6F1FB`); thẻ xem trước vẽ thanh tiêu đề xanh `#1B3F8F`; toast "Đã chuyển sang giao diện Yahoo!".
+
 ## [0.1.2] - 2026-11-16
 
 ### Added (Tính năng mới & Cập nhật)
