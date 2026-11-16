@@ -5,45 +5,51 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ThemePalette {
-    pub(super) is_dark: bool,
-    pub(super) is_yahoo: bool,
-    pub(super) bg_app: Color32,
-    pub(super) bg_sidebar: Color32,
-    pub(super) bg_chat_canvas: Color32,
-    pub(super) bg_elevated: Color32,
-    pub(super) bg_hover: Color32,
-    pub(super) bg_selected: Color32,
-    pub(super) bg_input: Color32,
-    pub(super) bg_input_track: Color32,
-    pub(super) border: Color32,
-    pub(super) text_primary: Color32,
-    pub(super) text_secondary: Color32,
-    pub(super) text_muted: Color32,
-    pub(super) primary: Color32,
-    pub(super) primary_hover: Color32,
-    pub(super) accent_online: Color32,
-    pub(super) danger: Color32,
-    pub(super) danger_text: Color32,
-    pub(super) warning: Color32,
-    pub(super) reaction_star: Color32,
-    pub(super) code_bg: Color32,
-    pub(super) link_text: Color32,
-    pub(super) primary_fg: Color32,
-    pub(super) bubble_out_bg: Color32,
-    pub(super) bubble_out_text: Color32,
-    pub(super) bubble_out_meta: Color32,
-    pub(super) bubble_in_bg: Color32,
-    pub(super) bubble_in_border: Color32,
-    pub(super) bubble_in_text: Color32,
-    pub(super) bubble_in_meta: Color32,
+pub(crate) struct ThemePalette {
+    pub(crate) is_dark: bool,
+    pub(crate) is_yahoo: bool,
+    /// Granular YM! furniture switches (Obsidian-snippet style): font Tahoma/
+    /// Arial, inline chat (no bubbles), XP gradients + square corners. `yahoo()`
+    /// sets all three; custom themes enable any subset via `furniture` list.
+    pub(crate) ym_font: bool,
+    pub(crate) ym_inline: bool,
+    pub(crate) ym_gradient: bool,
+    pub(crate) bg_app: Color32,
+    pub(crate) bg_sidebar: Color32,
+    pub(crate) bg_chat_canvas: Color32,
+    pub(crate) bg_elevated: Color32,
+    pub(crate) bg_hover: Color32,
+    pub(crate) bg_selected: Color32,
+    pub(crate) bg_input: Color32,
+    pub(crate) bg_input_track: Color32,
+    pub(crate) border: Color32,
+    pub(crate) text_primary: Color32,
+    pub(crate) text_secondary: Color32,
+    pub(crate) text_muted: Color32,
+    pub(crate) primary: Color32,
+    pub(crate) primary_hover: Color32,
+    pub(crate) accent_online: Color32,
+    pub(crate) danger: Color32,
+    pub(crate) danger_text: Color32,
+    pub(crate) warning: Color32,
+    pub(crate) reaction_star: Color32,
+    pub(crate) code_bg: Color32,
+    pub(crate) link_text: Color32,
+    pub(crate) primary_fg: Color32,
+    pub(crate) bubble_out_bg: Color32,
+    pub(crate) bubble_out_text: Color32,
+    pub(crate) bubble_out_meta: Color32,
+    pub(crate) bubble_in_bg: Color32,
+    pub(crate) bubble_in_border: Color32,
+    pub(crate) bubble_in_text: Color32,
+    pub(crate) bubble_in_meta: Color32,
     // Yahoo! Messenger inline-chat tokens (skin.css #5b338e/#676767/#bbb,
     // style.mjs #0645ad visited #5a2a9c). Unused by dark/light; kept for parity.
-    pub(super) ym_sender_peer: Color32,
-    pub(super) ym_sender_me: Color32,
-    pub(super) ym_timestamp: Color32,
-    pub(super) ym_link: Color32,
-    pub(super) ym_link_visited: Color32,
+    pub(crate) ym_sender_peer: Color32,
+    pub(crate) ym_sender_me: Color32,
+    pub(crate) ym_timestamp: Color32,
+    pub(crate) ym_link: Color32,
+    pub(crate) ym_link_visited: Color32,
 }
 
 pub(crate) fn relative_luminance(c: Color32) -> f32 {
@@ -70,6 +76,9 @@ impl ThemePalette {
         Self {
             is_dark: true,
             is_yahoo: false,
+            ym_font: false,
+            ym_inline: false,
+            ym_gradient: false,
             bg_app: Color32::from_rgb(34, 38, 43), // #22262B
             bg_sidebar: Color32::from_rgb(34, 38, 43), // #22262B
             bg_chat_canvas: Color32::from_rgb(29, 32, 37), // #1D2025
@@ -112,6 +121,9 @@ impl ThemePalette {
         Self {
             is_dark: false,
             is_yahoo: false,
+            ym_font: false,
+            ym_inline: false,
+            ym_gradient: false,
             bg_app: Color32::from_rgb(248, 250, 252), // #F8FAFC
             bg_sidebar: Color32::from_rgb(248, 250, 252), // #F8FAFC
             bg_chat_canvas: Color32::from_rgb(235, 240, 247), // #EBF0F7
@@ -155,6 +167,9 @@ impl ThemePalette {
         Self {
             is_dark: false,
             is_yahoo: true,
+            ym_font: true,
+            ym_inline: true,
+            ym_gradient: true,
             bg_app: Color32::from_rgb(243, 238, 250), // #F3EEFA
             bg_sidebar: Color32::from_rgb(246, 241, 251), // #F6F1FB buddy list
             bg_chat_canvas: Color32::WHITE,
@@ -272,10 +287,10 @@ impl ThemePalette {
             .insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
         style.visuals = visuals;
 
-        // YM! parity: Tahoma-first fonts only while the yahoo palette is active;
-        // restore the user font choice when leaving yahoo mode. Rebuilds run
-        // solely on transitions (theme switch), never per frame.
-        let want_ym_fonts = self.is_yahoo;
+        // YM! parity: Tahoma-first fonts while the font snippet is on (full
+        // yahoo or any theme opting into `font`); restore the user font choice
+        // when leaving. Rebuilds run solely on transitions, never per frame.
+        let want_ym_fonts = self.ym_font;
         if YM_FONTS_ACTIVE.swap(want_ym_fonts, std::sync::atomic::Ordering::Relaxed)
             != want_ym_fonts
         {
@@ -358,6 +373,140 @@ impl ThemePalette {
                     *target = c;
                 }
             }
+        }
+    }
+
+    /// Build a palette from a [`crate::theme_store::ThemeFile`]: start from
+    /// `dark()`/`light()`/`yahoo()` selected by `dark` + `furniture`, then
+    /// apply the flat `colors` map (keys are palette field names; unknown
+    /// keys and bad hex are ignored). `furniture == "yahoo"` keeps
+    /// `is_yahoo == true` since the base is `yahoo()`.
+    pub(crate) fn from_file(file: &crate::theme_store::ThemeFile) -> Self {
+        let furn = file.furniture.to_ascii_lowercase();
+        let has = |k: &str| furn.split(|c| c == ',' || c == ' ').any(|p| p.trim() == k);
+        let full_ym = has("yahoo");
+        let mut base = if full_ym {
+            Self::yahoo()
+        } else if file.dark {
+            Self::dark()
+        } else {
+            Self::light()
+        };
+        // Obsidian-snippet style: any theme can opt into YM! furniture pieces.
+        if has("font") {
+            base.ym_font = true;
+        }
+        if has("inline") {
+            base.ym_inline = true;
+        }
+        if has("gradient") {
+            base.ym_gradient = true;
+        }
+        base.is_yahoo = base.ym_font && base.ym_inline && base.ym_gradient;
+        for (key, hex) in &file.colors {
+            let Some(c) = parse_hex_color(hex) else {
+                continue;
+            };
+            match key.as_str() {
+                "bg_app" => base.bg_app = c,
+                "bg_sidebar" => base.bg_sidebar = c,
+                "bg_chat_canvas" => base.bg_chat_canvas = c,
+                "bg_elevated" => base.bg_elevated = c,
+                "bg_hover" => base.bg_hover = c,
+                "bg_selected" => base.bg_selected = c,
+                "bg_input" => base.bg_input = c,
+                "bg_input_track" => base.bg_input_track = c,
+                "border" => base.border = c,
+                "text_primary" => base.text_primary = c,
+                "text_secondary" => base.text_secondary = c,
+                "text_muted" => base.text_muted = c,
+                "primary" => base.primary = c,
+                "primary_hover" => base.primary_hover = c,
+                "accent_online" => base.accent_online = c,
+                "danger" => base.danger = c,
+                "danger_text" => base.danger_text = c,
+                "warning" => base.warning = c,
+                "reaction_star" => base.reaction_star = c,
+                "code_bg" => base.code_bg = c,
+                "link_text" => base.link_text = c,
+                "primary_fg" => base.primary_fg = c,
+                "bubble_out_bg" => base.bubble_out_bg = c,
+                "bubble_out_text" => base.bubble_out_text = c,
+                "bubble_out_meta" => base.bubble_out_meta = c,
+                "bubble_in_bg" => base.bubble_in_bg = c,
+                "bubble_in_border" => base.bubble_in_border = c,
+                "bubble_in_text" => base.bubble_in_text = c,
+                "bubble_in_meta" => base.bubble_in_meta = c,
+                "ym_sender_peer" => base.ym_sender_peer = c,
+                "ym_sender_me" => base.ym_sender_me = c,
+                "ym_timestamp" => base.ym_timestamp = c,
+                "ym_link" => base.ym_link = c,
+                "ym_link_visited" => base.ym_link_visited = c,
+                _ => {}
+            }
+        }
+        base
+    }
+
+    /// Export this palette as a [`crate::theme_store::ThemeFile`] with the
+    /// given manifest identity (used by `theme_store::ensure_builtins`).
+    pub(crate) fn to_theme_file(
+        &self,
+        name: &str,
+        version: &str,
+        author: &str,
+        font_ui: &str,
+        font_body: &str,
+        furniture: &str,
+    ) -> crate::theme_store::ThemeFile {
+        let mut colors = std::collections::BTreeMap::new();
+        for (key, color) in [
+            ("bg_app", self.bg_app),
+            ("bg_sidebar", self.bg_sidebar),
+            ("bg_chat_canvas", self.bg_chat_canvas),
+            ("bg_elevated", self.bg_elevated),
+            ("bg_hover", self.bg_hover),
+            ("bg_selected", self.bg_selected),
+            ("bg_input", self.bg_input),
+            ("bg_input_track", self.bg_input_track),
+            ("border", self.border),
+            ("text_primary", self.text_primary),
+            ("text_secondary", self.text_secondary),
+            ("text_muted", self.text_muted),
+            ("primary", self.primary),
+            ("primary_hover", self.primary_hover),
+            ("accent_online", self.accent_online),
+            ("danger", self.danger),
+            ("danger_text", self.danger_text),
+            ("warning", self.warning),
+            ("reaction_star", self.reaction_star),
+            ("code_bg", self.code_bg),
+            ("link_text", self.link_text),
+            ("primary_fg", self.primary_fg),
+            ("bubble_out_bg", self.bubble_out_bg),
+            ("bubble_out_text", self.bubble_out_text),
+            ("bubble_out_meta", self.bubble_out_meta),
+            ("bubble_in_bg", self.bubble_in_bg),
+            ("bubble_in_border", self.bubble_in_border),
+            ("bubble_in_text", self.bubble_in_text),
+            ("bubble_in_meta", self.bubble_in_meta),
+            ("ym_sender_peer", self.ym_sender_peer),
+            ("ym_sender_me", self.ym_sender_me),
+            ("ym_timestamp", self.ym_timestamp),
+            ("ym_link", self.ym_link),
+            ("ym_link_visited", self.ym_link_visited),
+        ] {
+            colors.insert(key.to_string(), format_hex_color(color));
+        }
+        crate::theme_store::ThemeFile {
+            name: name.to_string(),
+            version: version.to_string(),
+            author: author.to_string(),
+            dark: self.is_dark,
+            colors,
+            font_ui: font_ui.to_string(),
+            font_body: font_body.to_string(),
+            furniture: furniture.to_string(),
         }
     }
 
@@ -504,6 +653,22 @@ impl ThemePalette {
                     light_meta
                 };
             }
+        }
+    }
+    /// Apply Obsidian-snippet style furniture toggles on top of any base
+    /// palette: each flag enables one YM! furniture piece independently.
+    pub(super) fn apply_snippets(&mut self, sn: &crate::theme_store::FurnitureSnippets) {
+        if sn.tahoma_font {
+            self.ym_font = true;
+        }
+        if sn.inline_bubbles {
+            self.ym_inline = true;
+        }
+        if sn.gradient_header {
+            self.ym_gradient = true;
+        }
+        if self.ym_font && self.ym_inline && self.ym_gradient {
+            self.is_yahoo = true;
         }
     }
 }

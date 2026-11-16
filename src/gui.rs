@@ -34,7 +34,45 @@ use messages::*;
 use stickers::*;
 use theme::*;
 pub use theme::{emoji_to_tex_key, load_app_icon, lucide, REACTION_LIST};
-pub use worker::WorkerCmd;
+pub(crate) use theme::ThemePalette;
+
+/// Built-in [`crate::theme_store::ThemeFile`] generated from the live
+/// `dark()`/`light()`/`yahoo()` palettes. `None` for unknown names.
+/// Yahoo ships Tahoma UI + Arial body fonts and `furniture = "yahoo"`.
+pub(crate) fn builtin_theme_file(name: &str) -> Option<crate::theme_store::ThemeFile> {
+    let version = env!("CARGO_PKG_VERSION");
+    if name.eq_ignore_ascii_case("dark") {
+        Some(ThemePalette::dark().to_theme_file(
+            "Dark", version, "ctdozlite", "default", "default", "zalo",
+        ))
+    } else if name.eq_ignore_ascii_case("light") {
+        Some(ThemePalette::light().to_theme_file(
+            "Light", version, "ctdozlite", "default", "default", "zalo",
+        ))
+    } else if name.eq_ignore_ascii_case("yahoo") {
+        Some(ThemePalette::yahoo().to_theme_file(
+            "Yahoo", version, "ctdozlite", "tahoma", "arial", "yahoo",
+        ))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn theme_palette_from_file_for_test(
+    file: &crate::theme_store::ThemeFile,
+) -> ThemePalette {
+    ThemePalette::from_file(file)
+}
+
+#[cfg(test)]
+pub(crate) fn contrast_ratio_for_test(
+    a: eframe::egui::Color32,
+    b: eframe::egui::Color32,
+) -> f32 {
+    theme::contrast_ratio(a, b)
+}
+
 use worker::*;
 
 fn merge_sent_message(thread: &mut Thread, message: ChatMessage) {
@@ -1753,9 +1791,11 @@ impl ZaloGuiApp {
         initial_threads: Vec<Thread>,
     ) -> Self {
         let mut loaded_settings = AppSettings::load();
+        // Seed themes/Dark.json + Light.json + Yahoo.json on first launch
+        // (no-op when present; corrupt files are skipped, never fatal).
+        crate::theme_store::ensure_builtins();
         setup_custom_fonts_with_choice(&cc.egui_ctx, &loaded_settings.font_family);
         let safe_scale = loaded_settings.normalized_font_scale();
-        cc.egui_ctx.set_zoom_factor(safe_scale);
         if session.proxy_url.is_none() && !loaded_settings.proxy_url.trim().is_empty() {
             let _ = session.set_proxy(Some(&loaded_settings.proxy_url));
         } else if let Some(ref p) = session.proxy_url {
@@ -1783,6 +1823,7 @@ impl ZaloGuiApp {
             loaded_settings.custom_bubble_out_bg.as_deref(),
             loaded_settings.custom_bubble_in_bg.as_deref(),
         );
+        initial_palette.apply_snippets(&crate::theme_store::load_furniture_snippets());
         initial_palette.apply_to_ctx_with_anim(
             &cc.egui_ctx,
             loaded_settings.animations_enabled,
@@ -2189,6 +2230,8 @@ impl ZaloGuiApp {
             self.settings.custom_bubble_out_bg.as_deref(),
             self.settings.custom_bubble_in_bg.as_deref(),
         );
+        // Obsidian-snippet toggles: mix YM! furniture into any base theme.
+        pal.apply_snippets(&crate::theme_store::load_furniture_snippets());
         self.cached_palette = pal;
     }
 

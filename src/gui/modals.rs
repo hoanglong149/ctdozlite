@@ -1534,6 +1534,8 @@ impl ZaloGuiApp {
         let mut pick_migrate_file = false;
         let mut pick_migrate_dir = false;
         let mut export_theme_tpl = false;
+        let mut open_themes_dir = false;
+        let mut export_current_theme = false;
         let mut reload_theme_json = false;
         let mut export_sticker_tpl = false;
         let mut reload_sticker_json = false;
@@ -2503,200 +2505,252 @@ impl ZaloGuiApp {
                                                 .rounding(Rounding::same(10.0))
                                                 .inner_margin(Margin::symmetric(18.0, 16.0))
                                                 .show(ui, |ui| {
-                                                    let card_avail_w = (inner_w - 36.0).max(160.0);
-                                                    ui.set_min_width(card_avail_w);
-                                                    ui.set_max_width(card_avail_w);
+                                                    let theme_files = cached_theme_files();
                                                     ui.horizontal(|ui| {
-                                                        // Bốn chế độ (Sáng / Tối / Hệ thống / Yahoo)
-                                                        // chia đều hàng, co giãn theo khung.
-                                                        let n_modes = 4.0_f32;
-                                                        let gap = 12.0_f32;
-                                                        let col_w = ((card_avail_w - gap * (n_modes - 1.0))
-                                                            / n_modes)
-                                                            .clamp(76.0, 132.0);
-                                                        let total_w = col_w * n_modes + gap * (n_modes - 1.0);
-                                                        let left_pad =
-                                                            ((card_avail_w - total_w) * 0.5).max(0.0);
-                                                        if left_pad > 0.0 {
-                                                            ui.add_space(left_pad);
+                                                        ui.heading(RichText::new("Chủ đề").color(pal.text_primary).size(13.2).strong());
+                                                        if !theme_files.is_empty() {
+                                                            ui.label(RichText::new(format!("({} chủ đề)", theme_files.len())).color(pal.text_secondary).size(12.0));
                                                         }
-                                                        ui.spacing_mut().item_spacing.x = gap;
-                                                        for (mode_key, label, is_dark_val) in [
-                                                            ("light", "Sáng", false),
-                                                            ("dark", "Tối", true),
-                                                            ("system", "Hệ thống", true),
-                                                            ("yahoo", "Yahoo", false),
-                                                        ] {
-                                                            let selected =
-                                                                self.settings.theme_mode == mode_key;
-                                                            ui.allocate_ui_with_layout(
-                                                                Vec2::new(col_w, 114.0),
-                                                                Layout::top_down(Align::Center),
-                                                                |ui| {
-                                                                    let (card_r, c_resp) =
-                                                                        ui.allocate_exact_size(
-                                                                            Vec2::new(col_w, 84.0),
-                                                                            Sense::click(),
-                                                                        );
-                                                                    let stroke_col = if selected {
-                                                                        pal.primary_hover
-                                                                    } else if c_resp.hovered() {
-                                                                        pal.text_secondary
-                                                                    } else {
-                                                                        pal.border
-                                                                    };
-                                                                    if mode_key == "system" {
-                                                                        let left_half =
-                                                                            Rect::from_min_max(
-                                                                                card_r.min,
-                                                                                Pos2::new(
-                                                                                    card_r.center().x,
-                                                                                    card_r.max.y,
-                                                                                ),
+                                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                            if ui.small_button("Mở thư mục").on_hover_text("Mở thư mục themes/").clicked() {
+                                                                open_themes_dir = true;
+                                                            }
+                                                            if ui.small_button("Làm mới").on_hover_text("Đọc lại themes/").clicked() {
+                                                                clear_theme_grid_cache();
+                                                            }
+                                                        });
+                                                    });
+                                                    ui.add_space(4.0);
+                                                    if theme_files.is_empty() {
+                                                        ui.label(RichText::new("Không đọc được thư mục themes/ — kiểm tra quyền ghi thư mục ứng dụng.").color(pal.text_secondary).size(12.2));
+                                                    } else {
+                                                        let card_avail_w = (inner_w - 36.0).max(160.0);
+                                                        ui.set_min_width(card_avail_w);
+                                                        ui.set_max_width(card_avail_w);
+                                                        // Flow a wrap grid (≥3 builtin cards fit at ~110 px each);
+                                                        // keeps custom themes visible instead of clipped in one row.
+                                                        let cols = ((card_avail_w + 12.0) / 122.0).floor().clamp(2.0, 6.0) as usize;
+                                                        let cols = cols.max(2).min(theme_files.len().max(1));
+                                                        let col_w = ((card_avail_w - 12.0 * (cols as f32 - 1.0)) / cols as f32).clamp(76.0, 132.0);
+                                                        let mut idx = 0usize;
+                                                        while idx < theme_files.len() {
+                                                            ui.horizontal(|ui| {
+                                                                ui.spacing_mut().item_spacing.x = 12.0;
+                                                                for file in theme_files.iter().skip(idx).take(cols) {
+                                                                    let mode_key = theme_mode_key(&file.name);
+                                                                    let selected = self.settings.theme_mode == mode_key
+                                                                        || self.settings.theme_mode.eq_ignore_ascii_case(&file.name);
+                                                                    let mut preview = ThemePalette::from_file(file);
+                                                                    // Live accent preview: apply the user's pending
+                                                                    // custom colors on top without persisting.
+                                                                    preview.apply_custom_colors(
+                                                                        self.settings.custom_primary_color.as_deref(),
+                                                                        self.settings.custom_accent_color.as_deref(),
+                                                                        self.settings.custom_bubble_out_bg.as_deref(),
+                                                                        self.settings.custom_bubble_in_bg.as_deref(),
+                                                                    );
+                                                                    ui.allocate_ui_with_layout(
+                                                                        Vec2::new(col_w, 118.0),
+                                                                        Layout::top_down(Align::Center),
+                                                                        |ui| {
+                                                                            let (card_r, c_resp) = ui.allocate_exact_size(
+                                                                                Vec2::new(col_w, 84.0),
+                                                                                Sense::click(),
                                                                             );
-                                                                        let right_half =
-                                                                            Rect::from_min_max(
-                                                                                Pos2::new(
-                                                                                    card_r.center().x,
-                                                                                    card_r.min.y,
-                                                                                ),
-                                                                                card_r.max,
+                                                                            let stroke_col = if selected {
+                                                                                pal.primary_hover
+                                                                            } else if c_resp.hovered() {
+                                                                                pal.text_secondary
+                                                                            } else {
+                                                                                pal.border
+                                                                            };
+                                                                            ui.painter().rect_filled(card_r, Rounding::same(8.0), preview.bg_sidebar);
+                                                                            ui.painter().rect_stroke(card_r, Rounding::same(8.0), Stroke::new(if selected { 2.0_f32 } else { 1.0_f32 }, stroke_col));
+                                                                            let top_h = 15.0_f32.min(card_r.height() * 0.25);
+                                                                            if top_h > 4.0 {
+                                                                                let title_r = Rect::from_min_max(
+                                                                                    Pos2::new(card_r.left() + 1.0, card_r.top() + 1.0),
+                                                                                    Pos2::new(card_r.right() - 1.0, card_r.top() + top_h),
+                                                                                );
+                                                                                ui.painter().rect_filled(
+                                                                                    title_r,
+                                                                                    Rounding { nw: 7.0, ne: 7.0, sw: 0.0, se: 0.0 },
+                                                                                    preview.bg_input,
+                                                                                );
+                                                                            }
+                                                                            ui.painter().circle_filled(
+                                                                                Pos2::new(card_r.left() + 18.0, card_r.top() + 26.0),
+                                                                                5.5,
+                                                                                preview.primary,
                                                                             );
-                                                                        ui.painter().rect_filled(
-                                                                            left_half,
-                                                                            Rounding {
-                                                                                nw: 8.0,
-                                                                                sw: 8.0,
-                                                                                ne: 0.0,
-                                                                                se: 0.0,
-                                                                            },
-                                                                            Color32::from_rgb(
-                                                                                229, 241, 255,
-                                                                            ),
-                                                                        );
-                                                                        ui.painter().rect_filled(
-                                                                            right_half,
-                                                                            Rounding {
-                                                                                nw: 0.0,
-                                                                                sw: 0.0,
-                                                                                ne: 8.0,
-                                                                                se: 8.0,
-                                                                            },
-                                                                            Color32::from_rgb(
-                                                                                29, 32, 37,
-                                                                            ),
-                                                                        );
-                                                                    } else {
-                                                                        ui.painter().rect_filled(
-                                                                            card_r,
-                                                                            Rounding::same(8.0),
-                                                                            if mode_key == "yahoo" {
-                                                                                // YM! cream window.
-                                                                                Color32::from_rgb(246, 241, 251)
-                                                                            } else if is_dark_val {
-                                                                                Color32::from_rgb(29, 32, 37)
-                                                                            } else {
-                                                                                Color32::from_rgb(255, 255, 255)
-                                                                            },
-                                                                        );
-                                                                    }
-                                                                    ui.painter().rect_stroke(
-                                                                        card_r,
-                                                                        Rounding::same(8.0),
-                                                                        Stroke::new(
-                                                                            if selected {
-                                                                                2.0_f32
-                                                                            } else {
-                                                                                1.0_f32
-                                                                            },
-                                                                            stroke_col,
-                                                                        ),
-                                                                    );
-                                                                    // Yahoo card gets a YM! title bar and purple
-                                                                    // actions; the other cards keep Zalo blue.
-                                                                    let accent_col = if mode_key == "yahoo" {
-                                                                        Color32::from_rgb(106, 53, 178)
-                                                                    } else {
-                                                                        Color32::from_rgb(0, 104, 255)
-                                                                    };
-                                                                    if mode_key == "yahoo" {
-                                                                        let title_r = Rect::from_min_max(
-                                                                            Pos2::new(card_r.left() + 1.0, card_r.top() + 1.0),
-                                                                            Pos2::new(card_r.right() - 1.0, card_r.top() + 15.0),
-                                                                        );
-                                                                        ui.painter().rect_filled(
-                                                                            title_r,
-                                                                            Rounding { nw: 7.0, ne: 7.0, sw: 0.0, se: 0.0 },
-                                                                            Color32::from_rgb(27, 63, 143),
-                                                                        );
-                                                                    }
-                                                                    ui.painter().circle_filled(
-                                                                        Pos2::new(
-                                                                            card_r.left() + 18.0,
-                                                                            card_r.top() + 22.0,
-                                                                        ),
-                                                                        5.5,
-                                                                        accent_col,
-                                                                    );
-                                                                    let mock_in = Rect::from_min_size(
-                                                                        Pos2::new(
-                                                                            card_r.left() + 30.0,
-                                                                            card_r.top() + 15.0,
-                                                                        ),
-                                                                        Vec2::new(62.0, 22.0),
-                                                                    );
-                                                                    ui.painter().rect_filled(
-                                                                        mock_in,
-                                                                        Rounding::same(4.0),
-                                                                        if is_dark_val
-                                                                            && mode_key != "light"
-                                                                        {
-                                                                            Color32::from_rgb(
-                                                                                40, 45, 51,
-                                                                            )
-                                                                        } else {
-                                                                            Color32::WHITE
+                                                                            let in_w = (col_w - 48.0).clamp(30.0, 70.0);
+                                                                            let mock_in = Rect::from_min_size(
+                                                                                Pos2::new(card_r.left() + 30.0, card_r.top() + 19.0),
+                                                                                Vec2::new(in_w, 20.0),
+                                                                            );
+                                                                            ui.painter().rect_filled(mock_in, Rounding::same(4.0), preview.bubble_in_bg);
+                                                                            let out_w = (col_w - 62.0).clamp(28.0, 52.0);
+                                                                            let mock_out = Rect::from_min_size(
+                                                                                Pos2::new(card_r.right() - 12.0 - out_w, card_r.bottom() - 30.0),
+                                                                                Vec2::new(out_w, 18.0),
+                                                                            );
+                                                                            ui.painter().rect_filled(mock_out, Rounding::same(4.0), preview.bubble_out_bg);
+                                                                            ui.add_space(6.0);
+                                                                            let r_clicked = ui.radio(selected, &file.name).clicked();
+                                                                            if c_resp.on_hover_cursor(CursorIcon::PointingHand).clicked() || r_clicked {
+                                                                                self.settings.theme_mode = mode_key;
+                                                                                self.dark_mode = super::resolve_dark_mode(&self.settings.theme_mode, ui.ctx());
+                                                                                theme_switched = true;
+                                                                            }
                                                                         },
                                                                     );
-                                                                    let mock_out =
-                                                                        Rect::from_min_size(
-                                                                            Pos2::new(
-                                                                                card_r.right() - 56.0,
-                                                                                card_r.bottom() - 28.0,
-                                                                            ),
-                                                                            Vec2::new(44.0, 18.0),
-                                                                        );
-                                                                    ui.painter().rect_filled(
-                                                                        mock_out,
-                                                                        Rounding::same(4.0),
-                                                                        accent_col,
-                                                                    );
-
-                                                                    ui.add_space(6.0);
-                                                                    let r_clicked =
-                                                                        ui.radio(selected, label).clicked();
-                                                                    if c_resp
-                                                                        .on_hover_cursor(
-                                                                            CursorIcon::PointingHand,
-                                                                        )
-                                                                        .clicked()
-                                                                        || r_clicked
-                                                                    {
-                                                                        self.settings.theme_mode =
-                                                                            mode_key.into();
-                                                                        self.dark_mode =
-                                                                            super::resolve_dark_mode(
-                                                                                &self.settings.theme_mode,
-                                                                                ui.ctx(),
-                                                                            );
-                                                                        theme_switched = true;
-                                                                    }
-                                                                },
-                                                            );
+                                                                }
+                                                            });
+                                                            idx += cols;
                                                         }
-                                                    });
+                                                    }
                                                 });
                                             ui.add_space(16.0);
+
+                                            // ---------------------------------------------------------------
+                                            // Accent picker: instant primary/accent override (reuses
+                                            // custom_primary_color/custom_accent_color — no new settings fields).
+                                            // ---------------------------------------------------------------
+                                            ui.label(RichText::new("Màu điểm nhấn").color(pal.text_primary).size(13.5).strong());
+                                            ui.add_space(6.0);
+                                            egui::Frame::none()
+                                                .fill(pal.bg_elevated)
+                                                .stroke(Stroke::new(1.0_f32, pal.border))
+                                                .rounding(Rounding::same(8.0))
+                                                .inner_margin(Margin::symmetric(14.0, 12.0))
+                                                .show(ui, |ui| {
+                                                    ui.label(RichText::new("Áp dụng ngay cho chủ đề hiện tại, lưu cùng cài đặt.").color(pal.text_secondary).size(12.0));
+                                                    ui.add_space(6.0);
+                                                    let mut accent_changed = false;
+                                                    ui.horizontal_wrapped(|ui| {
+                                                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
+                                                        for (name, hex) in [
+                                                            ("Tím YM", "#6A35B2"),
+                                                            ("Xanh Zalo", "#0068FF"),
+                                                            ("Đỏ", "#D93025"),
+                                                            ("Cam", "#F29900"),
+                                                            ("Xanh lá", "#188038"),
+                                                            ("Hồng", "#D6259E"),
+                                                        ] {
+                                                            let col = crate::gui::theme::parse_hex_color(hex).unwrap_or(pal.primary);
+                                                            let is_active = self.settings.custom_primary_color.as_deref() == Some(hex);
+                                                            let (btn_rect, btn_resp) = ui.allocate_exact_size(Vec2::new(96.0, 28.0), Sense::click());
+                                                            let fill_c = if btn_resp.hovered() { pal.bg_hover } else { pal.bg_app };
+                                                            let stroke_c = if is_active { pal.primary_hover } else if btn_resp.hovered() { pal.text_secondary } else { pal.border };
+                                                            ui.painter().rect_filled(btn_rect, Rounding::same(6.0), fill_c);
+                                                            ui.painter().rect_stroke(btn_rect, Rounding::same(6.0), Stroke::new(if is_active { 1.8_f32 } else { 1.0_f32 }, stroke_c));
+                                                            ui.painter().circle_filled(Pos2::new(btn_rect.left() + 14.0, btn_rect.center().y), 6.0, col);
+                                                            ui.painter().text(
+                                                                Pos2::new(btn_rect.left() + 25.0, btn_rect.center().y),
+                                                                egui::Align2::LEFT_CENTER,
+                                                                name,
+                                                                FontId::proportional(11.2),
+                                                                pal.text_primary,
+                                                            );
+                                                            if btn_resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                                                                self.settings.custom_primary_color = Some(hex.to_string());
+                                                                self.settings.custom_accent_color = Some(hex.to_string());
+                                                                accent_changed = true;
+                                                            }
+                                                        }
+                                                        if self.settings.custom_primary_color.is_some() {
+                                                            let (btn_rect, btn_resp) = ui.allocate_exact_size(Vec2::new(96.0, 28.0), Sense::click());
+                                                            ui.painter().rect_filled(btn_rect, Rounding::same(6.0), pal.bg_app);
+                                                            ui.painter().rect_stroke(btn_rect, Rounding::same(6.0), Stroke::new(1.0_f32, pal.border));
+                                                            ui.painter().text(
+                                                                btn_rect.center(),
+                                                                egui::Align2::CENTER_CENTER,
+                                                                "Mặc định",
+                                                                FontId::proportional(11.2),
+                                                                pal.text_primary,
+                                                            );
+                                                            if btn_resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                                                                self.settings.custom_primary_color = None;
+                                                                self.settings.custom_accent_color = None;
+                                                                accent_changed = true;
+                                                            }
+                                                        }
+                                                    });
+                                                    ui.add_space(8.0);
+                                                    ui.horizontal(|ui| {
+                                                        ui.label(RichText::new("Mã màu (#RRGGBB):").color(pal.text_primary).size(12.8));
+                                                        let mut draft = ACCENT_HEX_INPUT.lock().ok().map(|g| g.clone()).unwrap_or_default();
+                                                        if draft.is_empty() {
+                                                            draft = self.settings.custom_primary_color.clone().unwrap_or_default();
+                                                        }
+                                                        let te = egui::TextEdit::singleline(&mut draft).hint_text("#0068FF").desired_width(110.0);
+                                                        let te_resp = ui.add(te);
+                                                        let trimmed = draft.trim().to_string();
+                                                        let valid = crate::gui::theme::parse_hex_color(&trimmed).is_some();
+                                                        if ui.add_enabled(valid && !trimmed.is_empty(), egui::Button::new("Áp dụng")).clicked() && valid {
+                                                            self.settings.custom_primary_color = Some(trimmed.clone());
+                                                            self.settings.custom_accent_color = Some(trimmed);
+                                                            accent_changed = true;
+                                                        }
+                                                        if let Ok(mut guard) = ACCENT_HEX_INPUT.lock() {
+                                                            *guard = draft;
+                                                        }
+                                                        let _ = te_resp;
+                                                    });
+                                                    if accent_changed {
+                                                        self.theme_dirty = true;
+                                                        self.settings.save();
+                                                        self.show_toast("Đã đổi màu điểm nhấn");
+                                                        ui.ctx().request_repaint();
+                                                    }
+                                                });
+                                            ui.add_space(14.0);
+
+                                            // ---------------------------------------------------------------
+                                            // Furniture snippets (Obsidian-style): independent toggles that mix
+                                            // with any theme. Persisted to furniture_snippets.json. Interim:
+                                            // live rendering needs gui.rs wiring — toggling toasts restart-required.
+                                            // ---------------------------------------------------------------
+                                            ui.label(RichText::new("Tiện ích giao diện").color(pal.text_primary).size(13.5).strong());
+                                            ui.add_space(6.0);
+                                            egui::Frame::none()
+                                                .fill(pal.bg_elevated)
+                                                .stroke(Stroke::new(1.0_f32, pal.border))
+                                                .rounding(Rounding::same(8.0))
+                                                .inner_margin(Margin::symmetric(14.0, 12.0))
+                                                .show(ui, |ui| {
+                                                    let mut snippets = crate::theme_store::load_furniture_snippets();
+                                                    let mut snippets_changed = false;
+                                                    for (field, title, desc) in [
+                                                        ("tahoma", "Phông Tahoma kiểu Yahoo", "Chữ giao diện Tahoma, tin nhắn Arial — áp dụng ngay"),
+                                                        ("inline", "Bong bóng liền kiểu Yahoo", "Tin nhắn liền mạch, không viền bong bóng — áp dụng ngay"),
+                                                        ("gradient", "Đầu trang chuyển màu", "Thanh tiêu đề chuyển màu theo chủ đề — áp dụng ngay"),
+                                                    ] {
+                                                        ui.horizontal(|ui| {
+                                                            ui.vertical(|ui| {
+                                                                ui.label(RichText::new(title).color(pal.text_primary).size(13.2).strong());
+                                                                ui.label(RichText::new(desc).color(pal.text_secondary).size(11.5));
+                                                            });
+                                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                                let flag = match field {
+                                                                    "tahoma" => &mut snippets.tahoma_font,
+                                                                    "inline" => &mut snippets.inline_bubbles,
+                                                                    _ => &mut snippets.gradient_header,
+                                                                };
+                                                                if render_toggle_switch(ui, flag, pal).changed() {
+                                                                    snippets_changed = true;
+                                                                }
+                                                            });
+                                                        });
+                                                        ui.add_space(6.0);
+                                                    }
+                                                    if snippets_changed {
+                                                        crate::theme_store::save_furniture_snippets(&snippets);
+                                                        self.theme_dirty = true;
+                                                        self.show_toast("Đã áp dụng tiện ích giao diện");
+                                                    }
+                                                });
+                                            ui.add_space(14.0);
 
                                             // ---------------------------------------------------------------
                                             // Font Family & Display Zoom (Issue #88, origin/pr-105)
@@ -3128,6 +3182,9 @@ impl ZaloGuiApp {
                                                     ui.horizontal_wrapped(|ui| {
                                                         if ui.button("Xuất mẫu theme.json").clicked() {
                                                             export_theme_tpl = true;
+                                                        }
+                                                        if ui.button("Xuất giao diện hiện tại").on_hover_text("Lưu bảng màu đang dùng thành themes/<Tên>.json").clicked() {
+                                                            export_current_theme = true;
                                                         }
                                                         if ui.button("Tải lại theme.json").clicked() {
                                                             reload_theme_json = true;
@@ -4186,10 +4243,16 @@ impl ZaloGuiApp {
         if theme_switched {
             self.theme_dirty = true;
             self.settings.save();
-            self.show_toast(match self.settings.theme_mode.as_str() {
-                "yahoo" => "Đã chuyển sang giao diện Yahoo!",
-                "dark" | "system" => "Đã chuyển sang giao diện Tối",
-                _ => "Đã chuyển sang giao diện Sáng",
+            clear_theme_grid_cache();
+            let shown = self.settings.theme_mode.as_str();
+            self.show_toast(if shown.eq_ignore_ascii_case("yahoo") {
+                "Đã chuyển sang giao diện Yahoo!".to_string()
+            } else if shown.eq_ignore_ascii_case("dark") || shown == "system" {
+                "Đã chuyển sang giao diện Tối".to_string()
+            } else if shown.eq_ignore_ascii_case("light") {
+                "Đã chuyển sang giao diện Sáng".to_string()
+            } else {
+                format!("Đã chuyển sang giao diện {shown}")
             });
         }
         if trigger_sync {
@@ -4284,7 +4347,22 @@ impl ZaloGuiApp {
                 let _ = std::process::Command::new("xdg-open").arg(&p).spawn();
             }
         }
-
+        if open_themes_dir {
+            let p = crate::theme_store::themes_dir();
+            let _ = std::fs::create_dir_all(&p);
+            #[cfg(target_os = "windows")]
+            {
+                let _ = std::process::Command::new("explorer").arg(&p).spawn();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = std::process::Command::new("open").arg(&p).spawn();
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            {
+                let _ = std::process::Command::new("xdg-open").arg(&p).spawn();
+            }
+        }
         if pick_migrate_file {
             if let Some(src_path) = super::attachments::pick_single_file() {
                 match crate::store::import_history_from_path(&src_path, "zalo_history.db") {
@@ -4339,6 +4417,12 @@ impl ZaloGuiApp {
             match ThemePalette::export_template("theme.json") {
                 Ok(_) => self.show_toast("Đã xuất mẫu theme.json tại thư mục ứng dụng"),
                 Err(e) => self.show_toast(format!("Lỗi xuất theme.json: {e}")),
+            }
+        }
+        if export_current_theme {
+            match export_current_theme_file(pal, &self.settings.theme_mode, &self.settings.font_family) {
+                Some(name) => self.show_toast(format!("Đã xuất giao diện hiện tại → themes/{name}")),
+                None => self.show_toast("⚠️ Không xuất được giao diện hiện tại (tên không hợp lệ)"),
             }
         }
         if reload_theme_json {
@@ -11256,6 +11340,103 @@ fn extract_markdown_links_inline(s: &str) -> String {
     out
 }
 
+// ---------------------------------------------------------------------------
+// Obsidian-style theme grid helpers (Appearance tab). IO is cached briefly so
+// the settings modal (rendered every frame) does not hit the disk constantly.
+// `theme_store` owns the files; this is only a 2 s view cache.
+// ---------------------------------------------------------------------------
+static THEME_GRID_CACHE: std::sync::Mutex<
+    Option<(Vec<crate::theme_store::ThemeFile>, std::time::Instant)>,
+> = std::sync::Mutex::new(None);
+
+static ACCENT_HEX_INPUT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn clear_theme_grid_cache() {
+    if let Ok(mut guard) = THEME_GRID_CACHE.lock() {
+        guard.take();
+    }
+}
+
+/// Cached `themes/*.json` files (2 s TTL). Creates builtins on first miss so
+/// the grid always shows at least Dark/Light/Yahoo; never crashes on an
+/// empty or unreadable folder (returns an empty vec).
+fn cached_theme_files() -> Vec<crate::theme_store::ThemeFile> {
+    if let Ok(guard) = THEME_GRID_CACHE.lock() {
+        if let Some((files, at)) = guard.as_ref() {
+            if at.elapsed() < std::time::Duration::from_secs(2) {
+                return files.clone();
+            }
+        }
+    }
+    let mut names = crate::theme_store::list();
+    if names.is_empty() {
+        crate::theme_store::ensure_builtins();
+        names = crate::theme_store::list();
+    }
+    let mut files = Vec::with_capacity(names.len());
+    for m in &names {
+        if let Some(f) = crate::theme_store::load(&m.name) {
+            files.push(f);
+        }
+    }
+    if let Ok(mut guard) = THEME_GRID_CACHE.lock() {
+        *guard = Some((files.clone(), std::time::Instant::now()));
+    }
+    files
+}
+
+/// Legacy `theme_mode` key for builtins so `gui.rs` palette gates (`"yahoo"`,
+/// `resolve_dark_mode`) keep working; community themes use the file stem verbatim.
+fn theme_mode_key(name: &str) -> String {
+    if name.eq_ignore_ascii_case("dark") {
+        "dark".to_string()
+    } else if name.eq_ignore_ascii_case("light") {
+        "light".to_string()
+    } else if name.eq_ignore_ascii_case("yahoo") {
+        "yahoo".to_string()
+    } else {
+        name.to_string()
+    }
+}
+
+/// Export the live palette as `themes/<stem>.json`. Builtin bases become
+/// `Custom-<Base>` so `Dark.json`/`Light.json`/`Yahoo.json` are never
+/// overwritten; returns the file name written (or `None` on unsafe name/IO).
+fn export_current_theme_file(
+    pal: &ThemePalette,
+    theme_mode: &str,
+    font_ui: &str,
+) -> Option<String> {
+    let m = theme_mode.trim();
+    let stem = if m.eq_ignore_ascii_case("dark") {
+        "Custom-Dark".to_string()
+    } else if m.eq_ignore_ascii_case("light") {
+        "Custom-Light".to_string()
+    } else if m.eq_ignore_ascii_case("system") {
+        "Custom-System".to_string()
+    } else if m.eq_ignore_ascii_case("yahoo") {
+        "Custom-Yahoo".to_string()
+    } else if m.is_empty() {
+        "Custom".to_string()
+    } else {
+        m.to_string()
+    };
+    let file = pal.to_theme_file(
+        &stem,
+        env!("CARGO_PKG_VERSION"),
+        "local",
+        font_ui,
+        "default",
+        if pal.is_yahoo() { "yahoo" } else { "zalo" },
+    );
+    if crate::theme_store::save(&file) {
+        clear_theme_grid_cache();
+        Some(format!("{stem}.json"))
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -11323,5 +11504,21 @@ mod tests {
         let raw = "Hẹn giờ gửi tin nhắn ([#38](https://github.com/ctdoteam1110/ctdozlite/issues/38)), REST API ([#35](https://github.com/ctdoteam1110/ctdozlite/issues/35))";
         let cleaned = extract_markdown_links_inline(raw);
         assert_eq!(cleaned, "Hẹn giờ gửi tin nhắn (#38), REST API (#35)");
+    }
+
+    #[test]
+    fn theme_grid_helpers_behave() {
+        // Legacy lowercase keys keep gui.rs palette gates working; community
+        // names pass through as file stems.
+        assert_eq!(theme_mode_key("Dark"), "dark");
+        assert_eq!(theme_mode_key("Light"), "light");
+        assert_eq!(theme_mode_key("Yahoo"), "yahoo");
+        assert_eq!(theme_mode_key("Minimal"), "Minimal");
+        // Furniture snippets default to all-off (plain Zalo furniture).
+        let sn = crate::theme_store::FurnitureSnippets::default();
+        assert!(!sn.tahoma_font && !sn.inline_bubbles && !sn.gradient_header);
+        // Listing never panics on an empty/unreadable folder.
+        let files = cached_theme_files();
+        assert!(files.len() <= crate::theme_store::list().len() + 3);
     }
 }

@@ -51,7 +51,7 @@ pub(super) fn yahoo_inline_bubble(
     // YM! transcript gate: plain text renders inline (TRANSPARENT fill, no stroke,
     // square corners). Stickers, frameless photos and every card keep native chrome.
     // Dark/light/system palettes always return false — those paths are untouched.
-    pal.is_yahoo() && !has_sticker && !is_frameless_photo && !has_interactive_card
+    pal.ym_inline && !has_sticker && !is_frameless_photo && !has_interactive_card
 }
 
 /// YM! sender style (skin.css:63): peer name bold #5b338e, own name plain #676767.
@@ -103,7 +103,7 @@ pub(super) fn ym_mark_link_visited(url: &str) {
 
 /// YM! chat link color (style.mjs:169-170): #0645ad unvisited, #5a2a9c visited.
 pub(super) fn ym_link_color_for(pal: &ThemePalette, url: &str) -> Color32 {
-    if !pal.is_yahoo() {
+    if !pal.ym_inline {
         return pal.link_text;
     }
     if ym_link_was_visited(url) {
@@ -120,7 +120,7 @@ fn open_ym_link(url: &str) {
 
 /// YM! timestamp: 9px Arial #bbb (skin.css:66,77). Other modes keep 11px bubble meta.
 pub(super) fn ym_timestamp_rich(pal: &ThemePalette, text: String, fallback: Color32) -> RichText {
-    if pal.is_yahoo() {
+    if pal.ym_inline {
         RichText::new(text)
             .size(9.0)
             .color(pal.ym_timestamp)
@@ -1665,7 +1665,7 @@ fn append_md_run_to_job(
     pal: &ThemePalette,
 ) {
     // YM! transcript: Arial message text (ym_arial); other modes keep Proportional.
-    let body_font = if pal.is_yahoo() {
+    let body_font = if pal.ym_font {
         FontId::new(base_size, font_family_ym_body())
     } else {
         FontId::proportional(base_size)
@@ -1684,7 +1684,7 @@ fn append_md_run_to_job(
             s,
             0.0,
             egui::TextFormat {
-                font_id: if pal.is_yahoo() {
+                font_id: if pal.ym_font {
                     FontId::new(base_size + 0.4, font_family_ym_body())
                 } else {
                     FontId::proportional(base_size + 0.4)
@@ -1875,10 +1875,10 @@ pub(super) fn render_chat_markdown_block_opts(
     zalo_bold: bool,
 ) {
     // YM! transcript: 15px Arial message text (skin.css #messageViewContainer).
-    let body_sz = if pal.is_yahoo() { 15.0 } else { 14.0 };
+    let body_sz = if pal.ym_font { 15.0 } else { 14.0 };
     if !enabled {
         let mut plain = RichText::new(raw).size(body_sz).color(text_col);
-        if pal.is_yahoo() {
+        if pal.ym_font {
             plain = plain.font(FontId::new(body_sz, font_family_ym_body()));
         }
         ui.add(egui::Label::new(plain).wrap());
@@ -2081,7 +2081,7 @@ pub(super) fn render_message_body(
     md: MdOptions,
 ) -> Option<BubbleAction> {
     let mut body_action = None;
-    let (text_col, meta_col) = if pal.is_yahoo() {
+    let (text_col, meta_col) = if pal.ym_inline {
         // YM! transcript ink: black text on white, #bbb meta (skin.css .card).
         (Color32::BLACK, pal.ym_timestamp)
     } else if outgoing {
@@ -2486,7 +2486,7 @@ pub(super) fn render_message_body(
         } else {
             &msg.text
         };
-        if pal.is_yahoo() {
+        if pal.ym_inline {
             render_ym_sender_line(ui, pal, outgoing, &sender_label);
         }
         render_chat_markdown_block_opts(ui, display_text, text_col, pal, md.enabled, md.zalo_bold);
@@ -2517,7 +2517,7 @@ pub(super) fn render_message_body(
     }
 
     // 1. Optional user comment above the link
-    if pal.is_yahoo() {
+    if pal.ym_inline {
         render_ym_sender_line(ui, pal, outgoing, &sender_label);
     }
     if !caption.is_empty() && caption != url {
@@ -4471,7 +4471,7 @@ pub(super) fn render_chat_bubble(
                         ui.set_max_width(content_width);
                         ui.with_layout(Layout::top_down(Align::Min), |ui| {
                             if show_group_sender {
-                                if pal.is_yahoo() {
+                                if pal.ym_inline {
                                     ui.label(
                                         RichText::new(truncate_chars(display_sender, 22))
                                             .color(pal.ym_sender_peer)

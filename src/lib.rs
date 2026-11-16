@@ -27,6 +27,7 @@ pub mod socket;
 pub mod store;
 pub mod tui;
 pub mod ui;
+pub mod theme_store;
 pub mod unread;
 pub mod voip_log;
 pub mod zproto_host;

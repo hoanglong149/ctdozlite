@@ -112,7 +112,7 @@ impl ZaloGuiApp {
         let left_rail_w = if is_narrow_w { 52.0 } else { 62.0 };
         // YM! skin flag: set on `ThemePalette::yahoo()` only (theme.rs), so
         // dark/light/system never take this branch.
-        let is_ym = pal.is_yahoo();
+        let is_ym = pal.ym_gradient;
 
         // -------------------------------------------------------------------
         // 1. LEFT NAVIGATION RAIL (Replaces top bar & bottom bar)
