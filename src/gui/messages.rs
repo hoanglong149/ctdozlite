@@ -42,6 +42,94 @@ pub(super) fn is_sticker_message(msg: &ChatMessage) -> Option<(u64, u64)> {
     None
 }
 
+pub(super) fn yahoo_inline_bubble(
+    pal: &ThemePalette,
+    has_sticker: bool,
+    is_frameless_photo: bool,
+    has_interactive_card: bool,
+) -> bool {
+    // YM! transcript gate: plain text renders inline (TRANSPARENT fill, no stroke,
+    // square corners). Stickers, frameless photos and every card keep native chrome.
+    // Dark/light/system palettes always return false — those paths are untouched.
+    pal.is_yahoo() && !has_sticker && !is_frameless_photo && !has_interactive_card
+}
+
+/// YM! sender style (skin.css:63): peer name bold #5b338e, own name plain #676767.
+pub(super) fn ym_sender_style(pal: &ThemePalette, outgoing: bool) -> (Color32, bool) {
+    if outgoing {
+        (pal.ym_sender_me, false)
+    } else {
+        (pal.ym_sender_peer, true)
+    }
+}
+
+/// YM! sender line: `Name` in 13px Tahoma above the message text.
+pub(super) fn render_ym_sender_line(
+    ui: &mut egui::Ui,
+    pal: &ThemePalette,
+    outgoing: bool,
+    sender_label: &str,
+) {
+    let (col, bold) = ym_sender_style(pal, outgoing);
+    let mut rt = RichText::new(sender_label)
+        .size(13.0)
+        .color(col)
+        .font(FontId::new(13.0, font_family_ym_ui()));
+    if bold {
+        rt = rt.strong();
+    }
+    ui.label(rt);
+    ui.add_space(1.0);
+}
+
+fn ym_visited_store() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static LINKS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    LINKS.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
+pub(super) fn ym_link_was_visited(url: &str) -> bool {
+    ym_visited_store()
+        .lock()
+        .map(|s| s.contains(url))
+        .unwrap_or(false)
+}
+
+pub(super) fn ym_mark_link_visited(url: &str) {
+    if let Ok(mut s) = ym_visited_store().lock() {
+        s.insert(url.to_string());
+    }
+}
+
+/// YM! chat link color (style.mjs:169-170): #0645ad unvisited, #5a2a9c visited.
+pub(super) fn ym_link_color_for(pal: &ThemePalette, url: &str) -> Color32 {
+    if !pal.is_yahoo() {
+        return pal.link_text;
+    }
+    if ym_link_was_visited(url) {
+        pal.ym_link_visited
+    } else {
+        pal.ym_link
+    }
+}
+
+fn open_ym_link(url: &str) {
+    ym_mark_link_visited(url);
+    let _ = open_external_url(url);
+}
+
+/// YM! timestamp: 9px Arial #bbb (skin.css:66,77). Other modes keep 11px bubble meta.
+pub(super) fn ym_timestamp_rich(pal: &ThemePalette, text: String, fallback: Color32) -> RichText {
+    if pal.is_yahoo() {
+        RichText::new(text)
+            .size(9.0)
+            .color(pal.ym_timestamp)
+            .font(FontId::new(9.0, font_family_ym_body()))
+    } else {
+        RichText::new(text).size(11.0).color(fallback)
+    }
+}
+
 pub(super) fn render_sticker_widget(
     ui: &mut egui::Ui,
     msg: &ChatMessage,
@@ -1576,12 +1664,18 @@ fn append_md_run_to_job(
     base_color: Color32,
     pal: &ThemePalette,
 ) {
+    // YM! transcript: Arial message text (ym_arial); other modes keep Proportional.
+    let body_font = if pal.is_yahoo() {
+        FontId::new(base_size, font_family_ym_body())
+    } else {
+        FontId::proportional(base_size)
+    };
     match run {
         InlineMdRun::Plain(s) => job.append(
             s,
             0.0,
             egui::TextFormat {
-                font_id: FontId::proportional(base_size),
+                font_id: body_font.clone(),
                 color: base_color,
                 ..Default::default()
             },
@@ -1590,7 +1684,11 @@ fn append_md_run_to_job(
             s,
             0.0,
             egui::TextFormat {
-                font_id: FontId::proportional(base_size + 0.4),
+                font_id: if pal.is_yahoo() {
+                    FontId::new(base_size + 0.4, font_family_ym_body())
+                } else {
+                    FontId::proportional(base_size + 0.4)
+                },
                 color: if pal.is_dark {
                     Color32::WHITE
                 } else {
@@ -1603,7 +1701,7 @@ fn append_md_run_to_job(
             s,
             0.0,
             egui::TextFormat {
-                font_id: FontId::proportional(base_size),
+                font_id: body_font.clone(),
                 color: base_color,
                 underline: Stroke::new(1.0_f32, base_color),
                 ..Default::default()
@@ -1613,7 +1711,7 @@ fn append_md_run_to_job(
             s,
             0.0,
             egui::TextFormat {
-                font_id: FontId::proportional(base_size),
+                font_id: body_font.clone(),
                 color: base_color.linear_multiply(0.75),
                 strikethrough: Stroke::new(1.0_f32, base_color),
                 ..Default::default()
@@ -1623,7 +1721,7 @@ fn append_md_run_to_job(
             s,
             0.0,
             egui::TextFormat {
-                font_id: FontId::proportional(base_size),
+                font_id: body_font.clone(),
                 color: base_color,
                 italics: true,
                 ..Default::default()
@@ -1643,23 +1741,26 @@ fn append_md_run_to_job(
             s,
             0.0,
             egui::TextFormat {
-                font_id: FontId::proportional(base_size),
+                font_id: body_font.clone(),
                 color: pal.link_text,
                 background: pal.primary.linear_multiply(0.14),
                 underline: Stroke::new(1.0_f32, pal.link_text.linear_multiply(0.6)),
                 ..Default::default()
             },
         ),
-        InlineMdRun::Link { label, .. } => job.append(
-            label,
-            0.0,
-            egui::TextFormat {
-                font_id: FontId::proportional(base_size),
-                color: pal.link_text,
-                underline: Stroke::new(1.0_f32, pal.link_text),
-                ..Default::default()
-            },
-        ),
+        InlineMdRun::Link { label, url } => {
+            let link_col = ym_link_color_for(pal, url);
+            job.append(
+                label,
+                0.0,
+                egui::TextFormat {
+                    font_id: body_font.clone(),
+                    color: link_col,
+                    underline: Stroke::new(1.0_f32, link_col),
+                    ..Default::default()
+                },
+            );
+        }
     }
 }
 
@@ -1707,7 +1808,7 @@ fn render_markdown_inline_rich_opts(
                 .on_hover_text(url)
                 .clicked()
             {
-                let _ = open_external_url(url);
+                open_ym_link(url);
             }
         } else {
             ui.add(egui::Label::new(job).wrap());
@@ -1741,7 +1842,7 @@ fn render_markdown_inline_rich_opts(
                     .on_hover_text(url.as_str())
                     .clicked()
                 {
-                    let _ = open_external_url(url);
+                    open_ym_link(url);
                 }
             } else {
                 append_md_run_to_job(&mut chunk, run, base_size, base_color, pal);
@@ -1773,8 +1874,14 @@ pub(super) fn render_chat_markdown_block_opts(
     enabled: bool,
     zalo_bold: bool,
 ) {
+    // YM! transcript: 15px Arial message text (skin.css #messageViewContainer).
+    let body_sz = if pal.is_yahoo() { 15.0 } else { 14.0 };
     if !enabled {
-        ui.add(egui::Label::new(RichText::new(raw).size(14.0).color(text_col)).wrap());
+        let mut plain = RichText::new(raw).size(body_sz).color(text_col);
+        if pal.is_yahoo() {
+            plain = plain.font(FontId::new(body_sz, font_family_ym_body()));
+        }
+        ui.add(egui::Label::new(plain).wrap());
         return;
     }
     for block in split_md_blocks(raw) {
@@ -1811,9 +1918,9 @@ pub(super) fn render_chat_markdown_block_opts(
                     } else if let Some((num, indent, body)) = parse_ordered_item(trimmed) {
                         ui.horizontal(|ui| {
                             ui.add_space(indent as f32 * 4.0);
-                            ui.label(RichText::new(format!("{num}.")).size(14.0).color(text_col));
+                            ui.label(RichText::new(format!("{num}.")).size(body_sz).color(text_col));
                             render_markdown_inline_rich_opts(
-                                ui, &body, 14.0, text_col, pal, zalo_bold,
+                                ui, &body, body_sz, text_col, pal, zalo_bold,
                             );
                         });
                     } else if let Some(bullet) = t_start
@@ -1824,14 +1931,14 @@ pub(super) fn render_chat_markdown_block_opts(
                         render_markdown_inline_rich_opts(
                             ui,
                             &bullet_line,
-                            14.0,
+                            body_sz,
                             text_col,
                             pal,
                             zalo_bold,
                         );
                     } else {
                         render_markdown_inline_rich_opts(
-                            ui, trimmed, 14.0, text_col, pal, zalo_bold,
+                            ui, trimmed, body_sz, text_col, pal, zalo_bold,
                         );
                     }
                 }
@@ -1974,7 +2081,10 @@ pub(super) fn render_message_body(
     md: MdOptions,
 ) -> Option<BubbleAction> {
     let mut body_action = None;
-    let (text_col, meta_col) = if outgoing {
+    let (text_col, meta_col) = if pal.is_yahoo() {
+        // YM! transcript ink: black text on white, #bbb meta (skin.css .card).
+        (Color32::BLACK, pal.ym_timestamp)
+    } else if outgoing {
         (pal.bubble_out_text, pal.bubble_out_meta)
     } else {
         (pal.bubble_in_text, pal.bubble_in_meta)
@@ -2136,7 +2246,7 @@ pub(super) fn render_message_body(
                         .on_hover_text("Bấm để thử mở liên kết ảnh gốc")
                         .clicked()
                     {
-                        let _ = open_external_url(&open_target);
+                        open_ym_link(&open_target);
                     }
                 } else {
                     let tw_f = tw as f32;
@@ -2376,11 +2486,14 @@ pub(super) fn render_message_body(
         } else {
             &msg.text
         };
+        if pal.is_yahoo() {
+            render_ym_sender_line(ui, pal, outgoing, &sender_label);
+        }
         render_chat_markdown_block_opts(ui, display_text, text_col, pal, md.enabled, md.zalo_bold);
         return None;
     };
 
-    let link_col = pal.link_text;
+    let link_col = ym_link_color_for(pal, &url);
 
     // Auto-enrich link metadata if title or thumbnail is missing/expired
     let needs_meta_enrich = msg.link_title.is_none()
@@ -2404,6 +2517,9 @@ pub(super) fn render_message_body(
     }
 
     // 1. Optional user comment above the link
+    if pal.is_yahoo() {
+        render_ym_sender_line(ui, pal, outgoing, &sender_label);
+    }
     if !caption.is_empty() && caption != url {
         render_chat_markdown_block_opts(ui, &caption, text_col, pal, md.enabled, md.zalo_bold);
         ui.add_space(4.0);
@@ -2440,7 +2556,7 @@ pub(super) fn render_message_body(
                 .on_hover_text(&url)
                 .clicked()
             {
-                let _ = open_external_url(&url);
+                open_ym_link(&url);
             }
             ui.add_space(5.0);
         }
@@ -2471,7 +2587,7 @@ pub(super) fn render_message_body(
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text(&url);
     if title_resp.clicked() {
-        let _ = open_external_url(&url);
+        open_ym_link(&url);
     }
 
     // 4. Optional short description (only if concise and distinct)
@@ -2495,7 +2611,7 @@ pub(super) fn render_message_body(
             .on_hover_cursor(CursorIcon::PointingHand)
             .on_hover_text(&url);
         if d_resp.clicked() {
-            let _ = open_external_url(&url);
+            open_ym_link(&url);
         }
     }
 
@@ -2512,7 +2628,7 @@ pub(super) fn render_message_body(
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text(&url);
     if dom_resp.clicked() {
-        let _ = open_external_url(&url);
+        open_ym_link(&url);
     }
     dom_resp.context_menu(|ui| {
         if ui.button("📋 Sao chép liên kết").clicked() {
@@ -3270,7 +3386,7 @@ fn render_doc_card(
         if open_resp.clicked() {
             if let Some(url) = msg.link_url.as_deref().filter(|u| !u.is_empty()) {
                 if !url.to_ascii_lowercase().contains("/renewmedia") {
-                    let _ = open_external_url(url);
+                    open_ym_link(url);
                 } else {
                     action = Some(BubbleAction::DownloadFile {
                         url: url.to_string(),
@@ -4068,6 +4184,17 @@ pub(super) fn render_chat_bubble(
     } else {
         10.0_f32
     };
+    // YM! transcript: text hugs the canvas (display:inline); cards keep 12/10 chrome.
+    let (h_margin, v_margin) = if yahoo_inline_bubble(
+        pal,
+        has_sticker,
+        is_frameless_photo,
+        has_interactive_card,
+    ) {
+        (2.0_f32, 1.0_f32)
+    } else {
+        (h_margin, v_margin)
+    };
     let total_bubble_w = content_width + h_margin * 2.0;
 
     if msg.is_outgoing {
@@ -4081,7 +4208,14 @@ pub(super) fn render_chat_bubble(
                     ui.add_space(left_pad);
                 }
 
-                let fill = if has_sticker || is_frameless_photo {
+                let fill = if yahoo_inline_bubble(
+                    pal,
+                    has_sticker,
+                    is_frameless_photo,
+                    has_interactive_card,
+                ) {
+                    Color32::TRANSPARENT
+                } else if has_sticker || is_frameless_photo {
                     Color32::TRANSPARENT
                 } else if let Some(card) = &call_card_opt {
                     if card.is_missed_or_failed {
@@ -4097,7 +4231,14 @@ pub(super) fn render_chat_bubble(
                     pal.bubble_out_bg
                 };
                 let is_anti_recalled = msg.text.trim().starts_with("[Đã thu hồi]");
-                let stroke = if has_sticker || is_frameless_photo {
+                let stroke = if yahoo_inline_bubble(
+                    pal,
+                    has_sticker,
+                    is_frameless_photo,
+                    has_interactive_card,
+                ) {
+                    Stroke::NONE
+                } else if has_sticker || is_frameless_photo {
                     Stroke::NONE
                 } else if is_anti_recalled {
                     Stroke::new(1.2_f32, pal.warning)
@@ -4113,7 +4254,16 @@ pub(super) fn render_chat_bubble(
                 } else {
                     Stroke::NONE
                 };
-                let rounding = Rounding::same(12.0);
+                let rounding = if yahoo_inline_bubble(
+                    pal,
+                    has_sticker,
+                    is_frameless_photo,
+                    has_interactive_card,
+                ) {
+                    Rounding::ZERO
+                } else {
+                    Rounding::same(12.0)
+                };
 
                 let mut card_action = None;
                 let mut quote_action = None;
@@ -4194,9 +4344,7 @@ pub(super) fn render_chat_bubble(
                                 } else {
                                     status_str
                                 };
-                                ui.label(
-                                    RichText::new(status_str).size(11.0).color(status_col),
-                                )
+                                ui.label(ym_timestamp_rich(pal, status_str, status_col))
                                 .on_hover_text(if msg.edited {
                                     "Tin này đã được sửa (thu hồi + gửi lại). Mở menu chuột phải → Xem lịch sử sửa."
                                 } else {
@@ -4266,7 +4414,11 @@ pub(super) fn render_chat_bubble(
                 ui.add_space(30.0);
             }
 
-            let fill = if has_sticker || is_frameless_photo {
+            let inline_ym =
+                yahoo_inline_bubble(pal, has_sticker, is_frameless_photo, has_interactive_card);
+            let fill = if inline_ym {
+                Color32::TRANSPARENT
+            } else if has_sticker || is_frameless_photo {
                 Color32::TRANSPARENT
             } else if let Some(card) = &call_card_opt {
                 if card.is_missed_or_failed {
@@ -4281,7 +4433,9 @@ pub(super) fn render_chat_bubble(
             } else {
                 pal.bubble_in_bg
             };
-            let stroke = if has_sticker || is_frameless_photo {
+            let stroke = if inline_ym {
+                Stroke::NONE
+            } else if has_sticker || is_frameless_photo {
                 Stroke::NONE
             } else if msg.text.trim().starts_with("[Đã thu hồi]") {
                 Stroke::new(1.2_f32, pal.warning)
@@ -4295,7 +4449,11 @@ pub(super) fn render_chat_bubble(
             } else {
                 Stroke::new(1.0_f32, pal.bubble_in_border)
             };
-            let rounding = Rounding::same(12.0);
+            let rounding = if inline_ym {
+                Rounding::ZERO
+            } else {
+                Rounding::same(12.0)
+            };
 
             ui.vertical(|ui| {
                 ui.set_max_width(total_bubble_w);
@@ -4313,12 +4471,22 @@ pub(super) fn render_chat_bubble(
                         ui.set_max_width(content_width);
                         ui.with_layout(Layout::top_down(Align::Min), |ui| {
                             if show_group_sender {
-                                ui.label(
-                                    RichText::new(truncate_chars(display_sender, 22))
-                                        .color(sender_accent)
-                                        .size(12.0)
-                                        .strong(),
-                                );
+                                if pal.is_yahoo() {
+                                    ui.label(
+                                        RichText::new(truncate_chars(display_sender, 22))
+                                            .color(pal.ym_sender_peer)
+                                            .size(13.0)
+                                            .font(FontId::new(13.0, font_family_ym_ui()))
+                                            .strong(),
+                                    );
+                                } else {
+                                    ui.label(
+                                        RichText::new(truncate_chars(display_sender, 22))
+                                            .color(sender_accent)
+                                            .size(12.0)
+                                            .strong(),
+                                    );
+                                }
                                 ui.add_space(2.0);
                             }
                             quote_action = render_quote_block(ui, msg, pal, false, content_width);
@@ -4360,7 +4528,7 @@ pub(super) fn render_chat_bubble(
                                 } else {
                                     msg.time.clone()
                                 };
-                                ui.label(RichText::new(ts).color(pal.bubble_in_meta).size(11.0));
+                                ui.label(ym_timestamp_rich(pal, ts, pal.bubble_in_meta));
                             }
                             if !vanished {
                                 if let Some(badge) = vanish_badge_label(vanish_remain) {
@@ -5333,6 +5501,47 @@ pub(super) fn render_reactions(
     });
 
     action
+}
+
+#[cfg(test)]
+mod yahoo_inline_tests {
+    use super::*;
+
+    #[test]
+    fn yahoo_gate_only_for_yahoo_palette() {
+        let ym = ThemePalette::yahoo();
+        assert!(ym.is_yahoo());
+        assert!(yahoo_inline_bubble(&ym, false, false, false));
+        // Stickers, frameless photos and any card keep native chrome.
+        assert!(!yahoo_inline_bubble(&ym, true, false, false));
+        assert!(!yahoo_inline_bubble(&ym, false, true, false));
+        assert!(!yahoo_inline_bubble(&ym, false, false, true));
+        assert!(!yahoo_inline_bubble(&ThemePalette::dark(), false, false, false));
+        assert!(!yahoo_inline_bubble(&ThemePalette::light(), false, false, false));
+    }
+
+    #[test]
+    fn yahoo_sender_and_link_colors_match_reference() {
+        let ym = ThemePalette::yahoo();
+        // skin.css:63 — peer bold #5b338e, own normal #676767.
+        assert_eq!(ym_sender_style(&ym, false), (ym.ym_sender_peer, true));
+        assert_eq!(ym_sender_style(&ym, true), (ym.ym_sender_me, false));
+        // style.mjs:169-170 — #0645ad unvisited, #5a2a9c after click-through.
+        assert_eq!(
+            ym_link_color_for(&ym, "https://example.com"),
+            Color32::from_rgb(0x06, 0x45, 0xad)
+        );
+        ym_mark_link_visited("https://example.com");
+        assert_eq!(
+            ym_link_color_for(&ym, "https://example.com"),
+            Color32::from_rgb(0x5a, 0x2a, 0x9c)
+        );
+        // Dark/light keep the shared link token.
+        assert_eq!(
+            ym_link_color_for(&ThemePalette::light(), "https://example.com"),
+            ThemePalette::light().link_text
+        );
+    }
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use super::*;
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ThemePalette {
     pub(super) is_dark: bool,
+    pub(super) is_yahoo: bool,
     pub(super) bg_app: Color32,
     pub(super) bg_sidebar: Color32,
     pub(super) bg_chat_canvas: Color32,
@@ -36,6 +37,13 @@ pub(super) struct ThemePalette {
     pub(super) bubble_in_border: Color32,
     pub(super) bubble_in_text: Color32,
     pub(super) bubble_in_meta: Color32,
+    // Yahoo! Messenger inline-chat tokens (skin.css #5b338e/#676767/#bbb,
+    // style.mjs #0645ad visited #5a2a9c). Unused by dark/light; kept for parity.
+    pub(super) ym_sender_peer: Color32,
+    pub(super) ym_sender_me: Color32,
+    pub(super) ym_timestamp: Color32,
+    pub(super) ym_link: Color32,
+    pub(super) ym_link_visited: Color32,
 }
 
 pub(crate) fn relative_luminance(c: Color32) -> f32 {
@@ -61,6 +69,7 @@ impl ThemePalette {
         // Atom One Dark + WCAG 2.1 AA compliant contrast tokens (>= 4.5:1)
         Self {
             is_dark: true,
+            is_yahoo: false,
             bg_app: Color32::from_rgb(34, 38, 43), // #22262B
             bg_sidebar: Color32::from_rgb(34, 38, 43), // #22262B
             bg_chat_canvas: Color32::from_rgb(29, 32, 37), // #1D2025
@@ -89,7 +98,12 @@ impl ThemePalette {
             bubble_in_bg: Color32::from_rgb(40, 45, 51),  // #282D33
             bubble_in_border: Color32::from_rgb(55, 61, 69), // #373D45
             bubble_in_text: Color32::from_rgb(230, 233, 238), // #E6E9EE
-            bubble_in_meta: Color32::from_rgb(150, 159, 174), // #969FAE (5.20:1)
+            bubble_in_meta: Color32::from_rgb(150, 159, 174),
+            ym_sender_peer: Color32::from_rgb(91, 51, 142), // #5B338E
+            ym_sender_me: Color32::from_rgb(103, 103, 103), // #676767
+            ym_timestamp: Color32::from_rgb(187, 187, 187), // #BBBBBB
+            ym_link: Color32::from_rgb(6, 69, 173), // #0645AD
+            ym_link_visited: Color32::from_rgb(90, 42, 156), // #5A2A9C // #969FAE (5.20:1)
         }
     }
 
@@ -97,6 +111,7 @@ impl ThemePalette {
         // Zalo PC Light + layered surface depth + WCAG 2.1 AA contrast (>= 4.5:1)
         Self {
             is_dark: false,
+            is_yahoo: false,
             bg_app: Color32::from_rgb(248, 250, 252), // #F8FAFC
             bg_sidebar: Color32::from_rgb(248, 250, 252), // #F8FAFC
             bg_chat_canvas: Color32::from_rgb(235, 240, 247), // #EBF0F7
@@ -125,7 +140,12 @@ impl ThemePalette {
             bubble_in_bg: Color32::WHITE,                    // #FFFFFF
             bubble_in_border: Color32::from_rgb(216, 224, 236), // #D8E0EC
             bubble_in_text: Color32::from_rgb(15, 23, 42),   // #0F172A
-            bubble_in_meta: Color32::from_rgb(92, 100, 112), // #5C6470 (5.98:1)
+            bubble_in_meta: Color32::from_rgb(92, 100, 112),
+            ym_sender_peer: Color32::from_rgb(91, 51, 142), // #5B338E
+            ym_sender_me: Color32::from_rgb(103, 103, 103), // #676767
+            ym_timestamp: Color32::from_rgb(187, 187, 187), // #BBBBBB
+            ym_link: Color32::from_rgb(6, 69, 173), // #0645AD
+            ym_link_visited: Color32::from_rgb(90, 42, 156), // #5A2A9C // #5C6470 (5.98:1)
         }
     }
     /// Classic Yahoo! Messenger skin: lavender-cream window, purple actions,
@@ -134,6 +154,7 @@ impl ThemePalette {
     pub(super) fn yahoo() -> Self {
         Self {
             is_dark: false,
+            is_yahoo: true,
             bg_app: Color32::from_rgb(243, 238, 250), // #F3EEFA
             bg_sidebar: Color32::from_rgb(246, 241, 251), // #F6F1FB buddy list
             bg_chat_canvas: Color32::WHITE,
@@ -163,7 +184,18 @@ impl ThemePalette {
             bubble_in_border: Color32::from_rgb(201, 189, 224),
             bubble_in_text: Color32::from_rgb(36, 32, 39),
             bubble_in_meta: Color32::from_rgb(92, 85, 110),
+            ym_sender_peer: Color32::from_rgb(91, 51, 142), // #5B338E
+            ym_sender_me: Color32::from_rgb(103, 103, 103), // #676767
+            ym_timestamp: Color32::from_rgb(187, 187, 187), // #BBBBBB
+            ym_link: Color32::from_rgb(6, 69, 173), // #0645AD
+            ym_link_visited: Color32::from_rgb(90, 42, 156), // #5A2A9C
         }
+    }
+
+    /// Yahoo! Messenger mode gate: inline sender/timestamp/link styling with no
+    /// bubble chrome. `false` for dark/light/system — those paths are untouched.
+    pub(super) fn is_yahoo(&self) -> bool {
+        self.is_yahoo
     }
 
     pub(super) fn apply_to_ctx_with_anim(
@@ -239,6 +271,27 @@ impl ThemePalette {
             .text_styles
             .insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
         style.visuals = visuals;
+
+        // YM! parity: Tahoma-first fonts only while the yahoo palette is active;
+        // restore the user font choice when leaving yahoo mode. Rebuilds run
+        // solely on transitions (theme switch), never per frame.
+        let want_ym_fonts = self.is_yahoo;
+        if YM_FONTS_ACTIVE.swap(want_ym_fonts, std::sync::atomic::Ordering::Relaxed)
+            != want_ym_fonts
+        {
+            let with_cjk = CJK_LOADED.load(std::sync::atomic::Ordering::Relaxed);
+            if want_ym_fonts {
+                build_fonts_for_theme(ctx, "default", with_cjk, true);
+            } else {
+                let choice =
+                    ACTIVE_FONT_CHOICE.lock().map(|c| c.clone()).unwrap_or_default();
+                build_fonts(
+                    ctx,
+                    if choice.trim().is_empty() { "default" } else { &choice },
+                    with_cjk,
+                );
+            }
+        }
 
         // Bind active egui::Theme, style slot, and current style so OS theme/persistence
         // never reverts widgets (Buttons, TextEdits) back to default Light visuals.
@@ -511,6 +564,16 @@ pub(super) fn styled_input_frame(pal: &ThemePalette, focused: bool) -> egui::Fra
 /// Font family identifier for SemiBold headings/labels (backed by `BeVietnamPro-SemiBold.ttf`).
 pub(super) fn font_family_semibold() -> egui::FontFamily {
     egui::FontFamily::Name("semibold".into())
+}
+
+/// Yahoo! Messenger UI font family (Tahoma-first; falls back to bundled sans).
+pub(super) fn font_family_ym_ui() -> egui::FontFamily {
+    egui::FontFamily::Name("ym_tahoma".into())
+}
+
+/// Yahoo! Messenger message-text font family (Arial; falls back to bundled sans).
+pub(super) fn font_family_ym_body() -> egui::FontFamily {
+    egui::FontFamily::Name("ym_arial".into())
 }
 
 pub(super) fn parse_hex_color(s: &str) -> Option<Color32> {
@@ -1421,6 +1484,11 @@ pub(super) fn render_toggle_switch(
 static CJK_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ACTIVE_FONT_CHOICE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// Tracks whether Tahoma-first Yahoo! fonts are installed, so
+/// `apply_to_ctx_with_anim` rebuilds fonts only on transitions.
+static YM_FONTS_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn is_cjk(c: char) -> bool {
     matches!(c as u32,
         0x1100..=0x11FF | 0x3040..=0x30FF | 0x3130..=0x318F | 0x3400..=0x4DBF
@@ -1456,6 +1524,18 @@ pub(super) fn setup_custom_fonts(ctx: &egui::Context) {
 }
 
 pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool) {
+    build_fonts_for_theme(ctx, font_choice, with_cjk, false);
+}
+
+/// Font builder with an explicit Yahoo! mode switch. `yahoo_mode = true` forces a
+/// Tahoma-first Proportional stack plus dedicated `ym_tahoma`/`ym_arial` families
+/// (skin.css: Tahoma UI, Arial message text); dark/light always pass `false`.
+pub(super) fn build_fonts_for_theme(
+    ctx: &egui::Context,
+    font_choice: &str,
+    with_cjk: bool,
+    yahoo_mode: bool,
+) {
     let mut fonts = egui::FontDefinitions::default();
 
     // 1. Embed official Lucide Icon Font (vector glyphs for all UI icons)
@@ -1646,6 +1726,72 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
     }
     semibold.push("lucide_font".to_owned());
 
+    if yahoo_mode {
+        // YM! parity branch (theme_mode == yahoo): load Tahoma + Arial when present
+        // and force them first. Missing files fall back to bundled sans gracefully.
+        let mut tahoma_ok = false;
+        for path in [
+            "C:\\Windows\\Fonts\\tahoma.ttf",
+            "/System/Library/Fonts/Supplemental/Tahoma.ttf",
+            "/Library/Fonts/Tahoma.ttf",
+        ] {
+            if let Ok(font_data) = std::fs::read(path) {
+                fonts.font_data.insert(
+                    "ym_tahoma_font".to_owned(),
+                    egui::FontData::from_owned(font_data),
+                );
+                tahoma_ok = true;
+                break;
+            }
+        }
+        let mut arial_ok = false;
+        for path in [
+            "C:\\Windows\\Fonts\\arial.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/Library/Fonts/Arial.ttf",
+            "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf",
+        ] {
+            if let Ok(font_data) = std::fs::read(path) {
+                fonts.font_data.insert(
+                    "ym_arial_font".to_owned(),
+                    egui::FontData::from_owned(font_data),
+                );
+                arial_ok = true;
+                break;
+            }
+        }
+        if tahoma_ok {
+            fonts
+                .families
+                .entry(egui::FontFamily::Proportional)
+                .or_default()
+                .insert(0, "ym_tahoma_font".to_owned());
+        }
+        let ui_fam = fonts.families.entry(font_family_ym_ui()).or_default();
+        if tahoma_ok {
+            ui_fam.push("ym_tahoma_font".to_owned());
+        }
+        ui_fam.push("bundled_sans".to_owned());
+        let body_fam = fonts.families.entry(font_family_ym_body()).or_default();
+        if arial_ok {
+            body_fam.push("ym_arial_font".to_owned());
+        }
+        body_fam.push("bundled_sans".to_owned());
+    } else {
+        // Reserve the YM! families so yahoo inline text never resolves an
+        // unregistered family (e.g. cold start before the first yahoo apply).
+        fonts
+            .families
+            .entry(font_family_ym_ui())
+            .or_default()
+            .push("bundled_sans".to_owned());
+        fonts
+            .families
+            .entry(font_family_ym_body())
+            .or_default()
+            .push("bundled_sans".to_owned());
+    }
+
     ctx.set_fonts(fonts);
 }
 
@@ -1737,6 +1883,29 @@ mod tests {
         assert!(contrast_ratio(pal.bubble_out_meta, pal.bubble_out_bg) >= 4.5);
         assert!(contrast_ratio(pal.bubble_in_text, pal.bubble_in_bg) >= 4.5);
         assert!(contrast_ratio(pal.bubble_in_meta, pal.bubble_in_bg) >= 4.5);
+    }
+
+    #[test]
+    fn test_yahoo_ym_tokens_match_ym_reference() {
+        let pal = ThemePalette::yahoo();
+        assert!(pal.is_yahoo());
+        assert!(!ThemePalette::dark().is_yahoo());
+        assert!(!ThemePalette::light().is_yahoo());
+        // skin.css:63 sender peer bold #5b338e, me #676767; timestamp 9px Arial #bbb.
+        assert_eq!(pal.ym_sender_peer, Color32::from_rgb(0x5b, 0x33, 0x8e));
+        assert_eq!(pal.ym_sender_me, Color32::from_rgb(0x67, 0x67, 0x67));
+        assert_eq!(pal.ym_timestamp, Color32::from_rgb(0xbb, 0xbb, 0xbb));
+        // style.mjs:169-170 link #0645ad, visited #5a2a9c.
+        assert_eq!(pal.ym_link, Color32::from_rgb(0x06, 0x45, 0xad));
+        assert_eq!(pal.ym_link_visited, Color32::from_rgb(0x5a, 0x2a, 0x9c));
+    }
+
+    #[test]
+    fn test_yahoo_font_switch_restores_user_choice() {
+        let ctx = egui::Context::default();
+        ThemePalette::yahoo().apply_to_ctx_with_anim(&ctx, false, 1.0);
+        ThemePalette::light().apply_to_ctx_with_anim(&ctx, false, 1.0);
+        assert!(!YM_FONTS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed));
     }
 
     #[test]

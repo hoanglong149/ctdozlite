@@ -26,6 +26,27 @@ pub(crate) fn compute_chat_header_actions_width(is_group: bool, is_narrow_w: boo
     let vid_w = if is_group && !is_narrow_w { 96.0 } else { 34.0 };
     34.0 + 34.0 + 34.0 + vid_w + 8.0 + 34.0 + 26.0
 }
+/// YM! chat-header vertical gradient (style.mjs: `#F6F1FB` -> `#E8DEF3`,
+/// Zalo group `#F3F8FF` -> `#E3EFFF`). Stripes of `rect_filled` emulate the
+/// CSS `linear-gradient`; only called on the yahoo branch.
+fn paint_ym_header_gradient(painter: &egui::Painter, rect: Rect, top: Color32, bottom: Color32) {
+    if rect.height() <= 0.0 || rect.width() <= 0.0 {
+        return;
+    }
+    let steps = (rect.height().clamp(8.0, 96.0) as usize).max(8);
+    for i in 0..steps {
+        let t = (i as f32 + 0.5) / steps as f32;
+        let mix = |a: u8, b: u8| ((a as f32) + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8;
+        let col = Color32::from_rgb(mix(top.r(), bottom.r()), mix(top.g(), bottom.g()), mix(top.b(), bottom.b()));
+        let y0 = rect.top() + rect.height() * (i as f32 / steps as f32);
+        let y1 = rect.top() + rect.height() * ((i + 1) as f32 / steps as f32) + 1.0;
+        painter.rect_filled(
+            Rect::from_min_max(Pos2::new(rect.left(), y0), Pos2::new(rect.right(), y1)),
+            Rounding::same(0.0),
+            col,
+        );
+    }
+}
 
 /// Replaces only the active `@mention` token at or before `cursor_char` while preserving trailing text.
 pub(crate) fn replace_active_mention_in_text(
@@ -89,6 +110,9 @@ impl ZaloGuiApp {
         let is_compact_w = screen_w < 880.0;
         let is_narrow_w = screen_w < 620.0;
         let left_rail_w = if is_narrow_w { 52.0 } else { 62.0 };
+        // YM! skin flag: set on `ThemePalette::yahoo()` only (theme.rs), so
+        // dark/light/system never take this branch.
+        let is_ym = pal.is_yahoo();
 
         // -------------------------------------------------------------------
         // 1. LEFT NAVIGATION RAIL (Replaces top bar & bottom bar)
@@ -876,7 +900,41 @@ impl ZaloGuiApp {
                                         Vec2::new(text_w + 4.0, 26.0),
                                         Sense::click(),
                                     );
-                                    let fg = if active {
+                                    // YM!: tab hộp gradient (style.mjs:92-93) thay
+                                    // gạch chân modern.
+                                    let is_ym_tab = is_ym;
+                                    let fg = if is_ym_tab {
+                                        if active {
+                                            // Active: nền trắng, chữ tím đậm.
+                                            ui.painter().rect_filled(
+                                                tab_rect,
+                                                Rounding { nw: 3.0, ne: 3.0, sw: 0.0, se: 0.0 },
+                                                Color32::WHITE,
+                                            );
+                                            ui.painter().rect_stroke(
+                                                tab_rect,
+                                                Rounding { nw: 3.0, ne: 3.0, sw: 0.0, se: 0.0 },
+                                                Stroke::new(1.0_f32, Color32::from_rgb(183, 164, 199)),
+                                            );
+                                            Color32::from_rgb(75, 42, 120) // #4B2A78
+                                        } else if tab_resp.hovered() {
+                                            paint_ym_header_gradient(
+                                                ui.painter(),
+                                                tab_rect,
+                                                Color32::WHITE,
+                                                Color32::from_rgb(229, 228, 220), // #E5E4DC
+                                            );
+                                            Color32::from_rgb(91, 51, 142)
+                                        } else {
+                                            paint_ym_header_gradient(
+                                                ui.painter(),
+                                                tab_rect,
+                                                Color32::WHITE,
+                                                Color32::from_rgb(229, 228, 220),
+                                            );
+                                            Color32::from_rgb(122, 106, 140) // #7A6A8C
+                                        }
+                                    } else if active {
                                         pal.primary_hover
                                     } else if tab_resp.hovered() {
                                         pal.text_primary
@@ -890,7 +948,7 @@ impl ZaloGuiApp {
                                         FontId::proportional(12.5),
                                         fg,
                                     );
-                                    if active {
+                                    if active && !is_ym_tab {
                                         let line_y = tab_rect.bottom() - 1.0;
                                         ui.painter().line_segment(
                                             [
@@ -1396,7 +1454,12 @@ impl ZaloGuiApp {
                                         pal.bg_sidebar
                                     };
                                     ui.painter().circle_filled(bpos, 8.5, cutout_col);
-                                    ui.painter().circle_filled(bpos, 7.0, pal.danger);
+                                    // YM!: badge đỏ #D93025 (style.mjs:99).
+                                    ui.painter().circle_filled(
+                                        bpos,
+                                        7.0,
+                                        if is_ym { Color32::from_rgb(217, 48, 37) } else { pal.danger },
+                                    );
                                     ui.painter().text(
                                         bpos,
                                         egui::Align2::CENTER_CENTER,
@@ -1424,8 +1487,27 @@ impl ZaloGuiApp {
                                     avatar_center.y + av_radius * 0.71,
                                 );
                                 ui.painter().circle_filled(badge_pos, 6.0, cutout_col);
-                                ui.painter()
-                                    .circle_filled(badge_pos, 4.0, pal.accent_online);
+                                if is_ym {
+                                    // YM!: presence vàng starburst (skin.css:199).
+                                    ui.painter().circle_filled(
+                                        badge_pos,
+                                        5.0,
+                                        Color32::from_rgb(220, 155, 22), // #DC9B16 viền
+                                    );
+                                    ui.painter().circle_filled(
+                                        badge_pos,
+                                        4.0,
+                                        Color32::from_rgb(255, 220, 56), // #FFDC38 lõi
+                                    );
+                                    ui.painter().circle_filled(
+                                        Pos2::new(badge_pos.x - 1.0, badge_pos.y - 1.0),
+                                        1.5,
+                                        Color32::from_rgb(255, 246, 165), // #FFF6A5 highlight
+                                    );
+                                } else {
+                                    ui.painter()
+                                        .circle_filled(badge_pos, 4.0, pal.accent_online);
+                                }
                             }
                             if self.reaction_unread_counts.get(&t.id).copied().unwrap_or(0) > 0
                             {
@@ -5345,11 +5427,42 @@ impl ZaloGuiApp {
                             .unwrap_or(crate::chat::FriendshipStatus::Unknown)
                     };
                     // 1. Clean Conversation Header Bar (No raw 19-digit ID, no bulky sync button)
+                    // YM!: square panel (radius 0), bottom border #B7A4C7; the
+                    // `#F6F1FB`->`#E8DEF3` gradient is painted over the fill below.
                     egui::Frame::none()
                         .fill(pal.bg_sidebar)
                         .inner_margin(Margin::symmetric(18.0, 11.0))
-                        .stroke(Stroke::new(1.0_f32, pal.border))
+                        .rounding(Rounding::same(0.0))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if is_ym {
+                                // style.mjs buddy-tabs border #B7A4C7.
+                                Color32::from_rgb(183, 164, 199)
+                            } else {
+                                pal.border
+                            },
+                        ))
                         .show(ui, |ui| {
+                            // YM!: vertical gradient fill over the frame background
+                            // (style.mjs source-head `#F6F1FB`->`#E8DEF3`,
+                            // Zalo-group `#F3F8FF`->`#E3EFFF` kept flat; per-thread
+                            // channel is unknown at this layer).
+                            if is_ym {
+                                // Content row is fixed 40px high: clamp the band so the
+                                // gradient never bleeds into the stream below (`max_rect`
+                                // height here is unbounded inside the scroll layout).
+                                let hr0 = ui.max_rect();
+                                let hr = Rect::from_min_size(
+                                    hr0.min,
+                                    Vec2::new(hr0.width(), 62.0),
+                                );
+                                paint_ym_header_gradient(
+                                    ui.painter(),
+                                    hr,
+                                    Color32::from_rgb(246, 241, 251), // #F6F1FB
+                                    Color32::from_rgb(232, 222, 243), // #E8DEF3
+                                );
+                            }
                             ui.horizontal(|ui| {
                                 // Header Avatar (40x40) with Cutout Online Dot
                                 let (av_rect, _) =
@@ -5393,7 +5506,12 @@ impl ZaloGuiApp {
                                                         name_max,
                                                     ))
                                                     .size(15.0)
-                                                    .color(pal.text_primary)
+                                                    .color(if is_ym {
+                                                        // YM! source-head #5B338E bold.
+                                                        Color32::from_rgb(91, 51, 142)
+                                                    } else {
+                                                        pal.text_primary
+                                                    })
                                                     .strong(),
                                                 )
                                                 .truncate(),
@@ -5553,7 +5671,8 @@ impl ZaloGuiApp {
                                     );
                                     ui.painter().rect_filled(
                                         drw_rect,
-                                        Rounding::same(8.0),
+                                        // YM!: square hover pill (radius 2).
+                                        Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                         if self.info_drawer_open {
                                             pal.primary.linear_multiply(0.18)
                                         } else if drw_resp.hovered() {
@@ -5567,9 +5686,10 @@ impl ZaloGuiApp {
                                         drw_rect.center(),
                                         17.0,
                                         if self.info_drawer_open {
-                                            pal.primary_hover
+                                            // YM!: channel blue #1B3F8F on yahoo.
+                                            if is_ym { Color32::from_rgb(27, 63, 143) } else { pal.primary_hover }
                                         } else if drw_resp.hovered() {
-                                            pal.text_primary
+                                            if is_ym { Color32::from_rgb(91, 51, 142) } else { pal.text_primary }
                                         } else {
                                             pal.text_secondary
                                         },
@@ -5610,32 +5730,35 @@ impl ZaloGuiApp {
                                         };
                                         ui.painter().rect_filled(
                                             vid_rect,
-                                            Rounding::same(8.0),
+                                            // YM!: square pill (radius 2).
+                                            Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                             bg,
                                         );
                                         ui.painter().rect_stroke(
                                             vid_rect,
-                                            Rounding::same(8.0),
+                                            Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                             Stroke::new(1.0_f32, pal.primary.linear_multiply(0.45)),
                                         );
                                         draw_icon_video(
                                             ui.painter(),
                                             Pos2::new(vid_rect.left() + 18.0, vid_rect.center().y),
                                             15.5,
-                                            pal.primary_hover,
+                                            // YM!: channel blue #1B3F8F/hover purple on yahoo.
+                                            if is_ym { Color32::from_rgb(27, 63, 143) } else { pal.primary_hover },
                                         );
                                         ui.painter().text(
                                             Pos2::new(vid_rect.left() + 31.0, vid_rect.center().y),
                                             egui::Align2::LEFT_CENTER,
                                             "Họp Zavi",
                                             FontId::proportional(12.2),
-                                            pal.primary_hover,
+                                            if is_ym { Color32::from_rgb(27, 63, 143) } else { pal.primary_hover },
                                         );
                                     } else {
                                         if vid_resp.hovered() || is_group {
                                             ui.painter().rect_filled(
                                                 vid_rect,
-                                                Rounding::same(8.0),
+                                                // YM!: square hover pill (radius 2).
+                                                Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                                 if is_group {
                                                     pal.primary.linear_multiply(if vid_resp.hovered() { 0.28 } else { 0.16 })
                                                 } else {
@@ -5648,9 +5771,9 @@ impl ZaloGuiApp {
                                             vid_rect.center(),
                                             17.5,
                                             if is_group {
-                                                pal.primary_hover
+                                                if is_ym { Color32::from_rgb(27, 63, 143) } else { pal.primary_hover }
                                             } else if vid_resp.hovered() {
-                                                pal.text_primary
+                                                if is_ym { Color32::from_rgb(91, 51, 142) } else { pal.text_primary }
                                             } else {
                                                 pal.text_secondary
                                             },
@@ -5719,7 +5842,8 @@ impl ZaloGuiApp {
                                     if aud_resp.hovered() {
                                         ui.painter().rect_filled(
                                             aud_rect,
-                                            Rounding::same(8.0),
+                                            // YM!: square hover pill (radius 2).
+                                            Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                             pal.bg_hover,
                                         );
                                     }
@@ -5728,7 +5852,8 @@ impl ZaloGuiApp {
                                         aud_rect.center(),
                                         17.5,
                                         if aud_resp.hovered() {
-                                            pal.text_primary
+                                            // YM!: header purple #5B338E on yahoo.
+                                            if is_ym { Color32::from_rgb(91, 51, 142) } else { pal.text_primary }
                                         } else {
                                             pal.text_secondary
                                         },
@@ -5785,7 +5910,8 @@ impl ZaloGuiApp {
                                     if vanish_on || self.vanish_picker_open || vanish_resp.hovered() {
                                         ui.painter().rect_filled(
                                             vanish_rect,
-                                            Rounding::same(8.0),
+                                            // YM!: square hover pill (radius 2).
+                                            Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                             if vanish_on || self.vanish_picker_open {
                                                 pal.primary.linear_multiply(0.18)
                                             } else {
@@ -5794,9 +5920,10 @@ impl ZaloGuiApp {
                                         );
                                     }
                                     let vanish_col = if vanish_on {
-                                        pal.primary_hover
+                                        // YM!: channel blue #1B3F8F on yahoo.
+                                        if is_ym { Color32::from_rgb(27, 63, 143) } else { pal.primary_hover }
                                     } else if vanish_resp.hovered() {
-                                        pal.text_primary
+                                        if is_ym { Color32::from_rgb(91, 51, 142) } else { pal.text_primary }
                                     } else {
                                         pal.text_secondary
                                     };
@@ -5918,7 +6045,8 @@ impl ZaloGuiApp {
                                     );
                                     ui.painter().rect_filled(
                                         srch_rect,
-                                        Rounding::same(8.0),
+                                        // YM!: square hover pill (radius 2).
+                                        Rounding::same(if is_ym { 2.0 } else { 8.0 }),
                                         if self.in_chat_search_open {
                                             pal.primary.linear_multiply(0.18)
                                         } else if srch_resp.hovered() {
@@ -5932,9 +6060,10 @@ impl ZaloGuiApp {
                                         srch_rect.center(),
                                         16.5,
                                         if self.in_chat_search_open {
-                                            pal.primary_hover
+                                            // YM!: channel blue #1B3F8F on yahoo.
+                                            if is_ym { Color32::from_rgb(27, 63, 143) } else { pal.primary_hover }
                                         } else if srch_resp.hovered() {
-                                            pal.text_primary
+                                            if is_ym { Color32::from_rgb(91, 51, 142) } else { pal.text_primary }
                                         } else {
                                             pal.text_secondary
                                         },
@@ -7872,11 +8001,20 @@ impl ZaloGuiApp {
                     }
 
                     // 4. Bottom Message Composer Bar — Zalo PC 2-row style (Toolbar strip + Full-width Input & Send)
+                    // YM!: square outer frame (radius 0), #B7A4C7 border on yahoo.
                     let comp_outer_w = ui.available_width();
                     let composer_frame = egui::Frame::none()
                         .fill(pal.bg_sidebar)
                         .inner_margin(Margin::symmetric(14.0, 10.0))
-                        .stroke(Stroke::new(1.0_f32, pal.border))
+                        .rounding(Rounding::same(if is_ym { 0.0 } else { 0.0 }))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if is_ym {
+                                Color32::from_rgb(183, 164, 199) // #B7A4C7
+                            } else {
+                                pal.border
+                            },
+                        ))
                         .show(ui, |ui| {
                             let comp_inner_w = (comp_outer_w - 28.0).max(140.0);
                             ui.set_width(comp_inner_w);
@@ -8239,12 +8377,16 @@ impl ZaloGuiApp {
                             ui.add_space(8.0);
 
                             // Row 2: Full-width Input Box + Right-locked Send Button
+                            // YM!: square input (radius 0), 2px inset-look border #D8CDE3
+                            // (style reference: input border `#D8CDE3`, window radius 0).
                             egui::Frame::none()
                                 .fill(pal.bg_input)
-                                .rounding(Rounding::same(10.0))
+                                .rounding(Rounding::same(if is_ym { 0.0 } else { 10.0 }))
                                 .stroke(Stroke::new(
-                                    1.0_f32,
-                                    if composer_has_focus {
+                                    if is_ym { 2.0_f32 } else { 1.0_f32 },
+                                    if is_ym {
+                                        Color32::from_rgb(216, 205, 227) // #D8CDE3
+                                    } else if composer_has_focus {
                                         pal.primary
                                     } else {
                                         pal.border
@@ -8381,16 +8523,20 @@ impl ZaloGuiApp {
                                                     if send_resp.secondary_clicked() {
                                                         self.schedule_modal_open = true;
                                                     }
+                                                    // YM!: square purple #6A35B2 send button (style.mjs
+                                                    // title #A98AD3->#5B338E family; never the round modern pill).
+                                                    let ym_send = Color32::from_rgb(106, 53, 178); // #6A35B2
+                                                    let ym_send_hover = Color32::from_rgb(124, 75, 196); // #7C4BC4
                                                     let send_bg = if !can_send {
-                                                        pal.primary.linear_multiply(0.42)
+                                                        if is_ym { ym_send.linear_multiply(0.45) } else { pal.primary.linear_multiply(0.42) }
                                                     } else if send_resp.hovered() {
-                                                        pal.primary_hover
+                                                        if is_ym { ym_send_hover } else { pal.primary_hover }
                                                     } else {
-                                                        pal.primary
+                                                        if is_ym { ym_send } else { pal.primary }
                                                     };
                                                     ui.painter().rect_filled(
                                                         send_rect,
-                                                        Rounding::same(16.0),
+                                                        Rounding::same(if is_ym { 2.0 } else { 16.0 }),
                                                         send_bg,
                                                     );
                                                     if !is_narrow_w {
@@ -8788,8 +8934,17 @@ impl ZaloGuiApp {
                 .frame(
                     egui::Frame::none()
                         .fill(pal.bg_elevated)
-                        .rounding(Rounding::same(12.0))
-                        .stroke(Stroke::new(1.0_f32, pal.border))
+                        // YM!: square dialog (radius 0-3, style.mjs dialog 6/3).
+                        .rounding(Rounding::same(if is_ym { 3.0 } else { 12.0 }))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if is_ym {
+                                // YM! dialog border #5B338E.
+                                Color32::from_rgb(91, 51, 142)
+                            } else {
+                                pal.border
+                            },
+                        ))
                         .inner_margin(Margin::same(18.0)),
                 )
                 .show(ctx, |ui| {
@@ -8904,8 +9059,17 @@ impl ZaloGuiApp {
                 .frame(
                     egui::Frame::none()
                         .fill(pal.bg_elevated)
-                        .rounding(Rounding::same(12.0))
-                        .stroke(Stroke::new(1.0_f32, pal.border))
+                        // YM!: square dialog (radius 0-3, style.mjs dialog 6/3).
+                        .rounding(Rounding::same(if is_ym { 3.0 } else { 12.0 }))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if is_ym {
+                                // YM! dialog border #5B338E.
+                                Color32::from_rgb(91, 51, 142)
+                            } else {
+                                pal.border
+                            },
+                        ))
                         .inner_margin(Margin::same(18.0)),
                 )
                 .show(ctx, |ui| {
